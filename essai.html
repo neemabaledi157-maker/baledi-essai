@@ -5739,5 +5739,121 @@ window.renderPrevision=function(){
 };
 })();
 </script>
+<script>
+/* BALEDI (essai) : codes famille et fiches des parents */
+(function(){
+MODULES.familles="familles";
+var admin=function(){ var u=window.BALEDI_AUTH&&window.BALEDI_AUTH.current(); return !!u&&u.role==="Administrateur"; };
+var liste=function(){ var s=DB.settings; if(!s.modules) s.modules={}; if(!Array.isArray(s.modules.familles)) s.modules.familles=[]; return s.modules.familles; };
+var ALPHA="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+var nouveauCode=function(){ return Array.from(crypto.getRandomValues(new Uint8Array(12))).map(function(x){ return ALPHA[x%32]; }).join(""); };
+var joli=function(c){ return String(c).replace(/(.{4})(?=.)/g,"$1-"); };
+var eleve=function(id){ return DB.students.find(function(x){ return String(x.id)===String(id); }); };
+var familleDe=function(id){ return liste().find(function(f){ return f.eleves.indexOf(String(id))>=0; }); };
+var lien=function(c){ return new URL("essai-parents.html",location.href).href+"#"+c; };
+var cleFiches=function(){ return "BALEDI_FICHES_"+slugEcole(); };
+var faites=function(){ try{ return JSON.parse(localStorage.getItem(cleFiches()))||{}; }catch(e){ return {}; } };
+var garder=function(m){ localStorage.setItem(cleFiches(),JSON.stringify(m)); };
+
+/* ce que le parent voit pour un enfant : rien d'autre que ceci */
+function fiche(s){
+  var ici=rangMois(today());
+  var mois=MONTHS.map(function(m,i){
+    var f=feeFor(s,m), paye=paiementsDe(s.id).some(function(p){ return p.type===TYPE_MINERVAL&&p.month===m; });
+    if(!estDu(s,m)) return {m:m,etat:"Non dû"};
+    if(!(f.minerval>0)) return {m:m,etat:paye?"Payé":"Prix non défini"};
+    if(isMinervalPaid(s.id,m)) return {m:m,etat:"Payé"};
+    return {m:m,etat:i<=ici?"Impayé":(paye?"Partiel":"À venir"),reste:money(resteMinerval(s,m))+" "+f.currency};
+  });
+  var g=getFee(s.section,s.classe,s.option), limites=DB.settings.dateEtat||{};
+  var frais=[1,2].map(function(k){ var du=k===1?g.etat1:g.etat2; if(!(du>0)||departDe(s.id)) return null;
+    var verse=totalVerse(paiementsDe(s.id).filter(function(p){ return p.type===(k===1?TYPE_ETAT_1:TYPE_ETAT_2); }),g.etatCurrency);
+    return {t:k,paye:isEtatPaid(s.id,k),reste:money(Math.round(Math.max(0,du-verse)*100)/100)+" "+g.etatCurrency,limite:limites["t"+k]||""}; }).filter(Boolean);
+  var tri=function(a,b){ return String(b.date).localeCompare(String(a.date)); };
+  return {nom:nameOf(s),classe:s.section+" "+classeDisplay(s),mois:mois,frais:frais,
+    paiements:paiementsDe(s.id).slice().sort(tri).map(function(p){ return {date:p.date||"",type:p.type||"",mois:p.month||"",montant:money(p.amount)+" "+(p.currency||"USD"),recu:String(p.receipt||"")}; }),
+    absences:DB.studentPresence.filter(function(p){ return String(p.studentId)===String(s.id)&&p.status!=="Présent"; }).sort(tri).map(function(p){ return {date:p.date,statut:p.status}; })};
+}
+
+/* envoi des fiches : seul l'appareil de l'administrateur le fait, et seulement pour les codes présents sur le serveur */
+var enCours=null, averti=false;
+function publier(){
+  if(enCours) return enCours.then(publier);
+  if(!admin()||!_charge||!liste().length) return Promise.resolve();
+  enCours=(async function(){
+    try{
+      var srv=await cloud("ecoles/"+slugEcole()+"/s/X/familles")||{}, m=faites();
+      for(var id in srv){ var f=srv[id].v; if(!f||!f.code) continue;
+        var enfants=f.eleves.map(eleve).filter(Boolean).map(fiche);
+        var doc={ecole:slugEcole(),nomEcole:DB.settings.school||"",annee:DB.settings.year||"",enfants:enfants}, h=JSON.stringify(doc);
+        if(m[f.code]!==h){ await cloud("parents/"+f.code,"PUT",Object.assign({maj:{".sv":"timestamp"}},doc)); m[f.code]=h; garder(m); var z=document.querySelector('[data-fiche="'+f.code+'"]'); if(z) z.textContent="✔ Visible par le parent"; }
+      }
+    }catch(e){ if(e.code===401&&!averti){ averti=true; toast("Page parents non mise à jour : publiez la nouvelle règle Firebase",true); } }
+  })().then(function(){ enCours=null; });
+  return enCours;
+}
+var envoyer=syncAllToServer, charger=loadAllFromServer;
+syncAllToServer=async function(){ var r=await envoyer.apply(this,arguments); if(r) await publier(); return r; };
+loadAllFromServer=async function(){ var r=await charger.apply(this,arguments); if(r!==false) setTimeout(publier,500); return r; };
+
+/* retirer un ancien code : il faut internet, sinon on ne change rien */
+async function retirer(code){
+  try{ if(enCours) await enCours; await cloud("parents/"+code,"DELETE"); var m=faites(); delete m[code]; garder(m); return true; }
+  catch(e){ toast(e.code===401?"Refusé : publiez la nouvelle règle Firebase":"Il faut internet pour désactiver un code",true); return false; }
+}
+
+function ecran(){
+  var l=liste(), m=faites();
+  openModal("👪 Codes parents",'<div class="modal-actions" style="justify-content:flex-start;margin:0 0 12px"><button class="btn" id="famNeuf">＋ Nouvelle famille</button></div>'+
+    (l.length?l.map(function(f,i){ return '<div style="padding:10px 0;border-bottom:1px solid var(--line)"><b>'+esc(f.parent)+'</b><div style="font:700 18px monospace;margin:4px 0">'+joli(f.code)+'</div>'+
+      f.eleves.map(eleve).filter(Boolean).map(function(s){ return '<div class="mini">'+esc(nameOf(s))+" · "+esc(s.section+" "+classeDisplay(s))+'</div>'; }).join("")+
+      '<div class="mini" data-fiche="'+f.code+'">'+(m[f.code]?"✔ Visible par le parent":"⏳ Pas encore envoyé")+'</div>'+
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'+[["wa","WhatsApp"],["co","Copier"],["mo","Modifier"],["ch","Nouveau code"],["su","Supprimer"]].map(function(a){ return '<button class="btn light small" data-fam="'+a[0]+'" data-i="'+i+'">'+a[1]+'</button>'; }).join("")+'</div></div>'; }).join(""):'<div class="empty">Aucune famille.</div>'));
+  document.getElementById("famNeuf").onclick=function(){ formulaire(); };
+  document.querySelectorAll("[data-fam]").forEach(function(b){ b.onclick=async function(){
+    var f=liste()[+b.dataset.i], a=b.dataset.fam; if(!f) return;
+    var texte=(DB.settings.school||"École")+" : suivez votre enfant ici "+lien(f.code)+" (code "+joli(f.code)+"). Gardez ce code pour vous.";
+    if(a==="wa") window.open("https://wa.me/"+String(f.tel||"").replace(/\D/g,"").replace(/^0/,"243")+"?text="+encodeURIComponent(texte),"_blank");
+    if(a==="co") navigator.clipboard.writeText(texte).then(function(){ toast("Message copié"); },function(){ prompt("Copiez ce message :",texte); });
+    if(a==="mo") formulaire(f);
+    if(a==="ch"&&confirm("L'ancien code ne marchera plus. Continuer ?")&&await retirer(f.code)){ f.code=nouveauCode(); audit("Nouveau code parent : "+f.parent); save(); ecran(); }
+    if(a==="su"&&confirm("Supprimer le code de "+f.parent+" ?")&&await retirer(f.code)){ DB.settings.modules.familles=liste().filter(function(x){ return x!==f; }); audit("Code parent supprimé : "+f.parent); save(); ecran(); }
+  }; });
+}
+
+function formulaire(f){
+  var choisis=new Set(f?f.eleves:[]);
+  var eleves=DB.students.slice().sort(function(a,b){ return nameOf(a).localeCompare(nameOf(b)); });
+  openModal(f?"Modifier la famille":"Nouvelle famille",'<form id="famF"><label class="mini">Nom du parent</label><input name="parent" required value="'+escAttr(f?f.parent:"")+'">'+
+    '<label class="mini">Téléphone WhatsApp (facultatif)</label><input name="tel" type="tel" value="'+escAttr(f?f.tel:"")+'">'+
+    '<label class="mini">Cochez les enfants de ce parent, un par un</label><input id="famQ" type="search" placeholder="Chercher un nom…">'+
+    '<div id="famL" style="max-height:260px;overflow:auto">'+eleves.map(function(s){ var autre=familleDe(s.id), pris=autre&&autre!==f;
+      return '<label class="fam-e" data-n="'+escAttr(nameOf(s).toLowerCase())+'" style="display:flex;gap:10px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)'+(pris?";opacity:.5":"")+'">'+
+        '<input type="checkbox" value="'+escAttr(s.id)+'" style="width:20px;flex:none"'+(choisis.has(String(s.id))?" checked":"")+(pris?" disabled":"")+'>'+
+        (s.photo?'<img src="'+escAttr(s.photo)+'" style="width:40px;height:46px;object-fit:cover;border-radius:6px">':'<span style="width:40px;text-align:center">👤</span>')+
+        '<span><b>'+esc(nameOf(s))+'</b><div class="mini">'+esc(s.section+" "+classeDisplay(s))+(pris?" · déjà chez "+esc(autre.parent):"")+'</div></span></label>'; }).join("")+'</div>'+
+    '<div class="modal-actions"><button type="button" class="btn light" id="famRetour">Retour</button><button class="btn">Continuer</button></div></form>');
+  document.getElementById("famRetour").onclick=ecran;
+  document.getElementById("famQ").oninput=function(e){ var q=e.target.value.toLowerCase(); document.querySelectorAll(".fam-e").forEach(function(x){ x.style.display=x.dataset.n.indexOf(q)>=0?"flex":"none"; }); };
+  document.getElementById("famF").onsubmit=function(e){ e.preventDefault();
+    var parent=e.target.parent.value.trim(), ids=[].map.call(e.target.querySelectorAll("#famL input:checked"),function(c){ return c.value; });
+    if(!parent||!ids.length) return toast("Indiquez le parent et cochez au moins un enfant",true);
+    if(!confirm("Confirmez les enfants de "+parent+" :\n\n"+ids.map(eleve).map(function(s){ return "• "+nameOf(s)+" ("+s.section+" "+classeDisplay(s)+")"; }).join("\n"))) return;
+    var tel=e.target.tel.value.trim();
+    if(f){ var x=liste().find(function(y){ return y.id===f.id; }); if(x){ x.parent=parent; x.tel=tel; x.eleves=ids; } }
+    else liste().push({id:String(uid()),code:nouveauCode(),parent:parent,tel:tel,eleves:ids,le:today()});
+    audit("Famille "+(f?"modifiée":"créée")+" : "+parent); save(); ecran();
+  };
+}
+
+var apres=document.querySelector('.nav-item[data-page="contacts"]');
+var bouton=document.createElement("button"); bouton.className="nav-item"; bouton.id="navParents"; bouton.type="button";
+bouton.innerHTML='<span class="nav-icon">👪</span>Codes parents'; apres.after(bouton);
+var montrer=function(){ var d=admin()?"":"none"; if(bouton.style.display!==d) bouton.style.display=d; };
+montrer(); setInterval(montrer,1000);
+document.addEventListener("click",function(e){ if(!e.target.closest("#navParents")) return; e.stopPropagation(); if(!admin()) return;
+  var s=document.querySelector(".sidebar.open"); if(s) s.classList.remove("open"); ecran(); publier(); },true);
+})();
+</script>
 </body>
 </html>
