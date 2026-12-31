@@ -21,6 +21,10 @@ button.clair{background:#fff;color:#14263f}
 .l{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid #e8ebef;font-variant-numeric:tabular-nums}
 .l span:last-child{text-align:right}
 .bilan{margin-top:8px;font-weight:600}
+summary{font-weight:600;padding:9px 0;cursor:pointer}
+.defile{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:11px;font-variant-numeric:tabular-nums}
+th,td{border:1px solid #d9dee5;padding:4px 2px;text-align:center}th{font-weight:600}tr th:first-child{text-align:left;font-weight:400}
+tr.d th{background:#e9edf3;font-weight:600;text-align:left}tr.r th{font-weight:600}tr.s th,tr.s td,tr.pied th,tr.pied td{font-weight:600;background:#f6f7f9}
 .ok{color:#216e45}.non{color:#9b1c1c}.gris{color:#697586}
 </style>
 </head>
@@ -37,6 +41,19 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const date=d=>String(d||"").split("-").reverse().join("/");
 const tab=o=>Object.values(o||{});
 const ligne=(a,b,c)=>`<div class="l"><span>${a}</span><span class="${c||""}">${b}</span></div>`;
+function notes(e){
+  if(e.notesCachees) return '<h3>NOTES</h3><div class="non">Les notes seront visibles après le règlement du minerval impayé.</div>';
+  const g=tab(e.releve&&e.releve.groupes);
+  if(!g.length) return '<h3>NOTES</h3><div class="gris">Pas encore de notes.</div>';
+  const cel=(v,n)=>Array.from({length:n},(_,i)=>`<td>${esc(tab(v)[i]||"")}</td>`).join("");
+  return "<h3>NOTES</h3>"+g.map((x,k)=>{ const n=tab(x.cols).length;
+    const pied=(t,v)=>`<tr class="pied"><th>${t}</th>${cel(v,n)}</tr>`;
+    return `<details ${k===g.length-1?"open":""}><summary>${esc(x.nom)}</summary><div class="defile"><table><tr><th>Cours</th>${tab(x.cols).map(c=>`<th>${esc(c)}</th>`).join("")}</tr>
+      ${tab(x.lignes).map(l=>l.t==="d"||l.t==="r"?`<tr class="${l.t}"><th colspan="${n+1}">${esc(l.n)}</th></tr>`:`<tr class="${l.t==="s"?"s":"c"}"><th>${esc(l.n)}</th>${cel(l.v,n)}</tr>`).join("")}
+      ${pied("Total",x.total)}${pied("Pourcentage",x.pct)}${pied("Place",x.place)}</table></div></details>`; }).join("")
+    +(e.releve.annee?ligne("Année",esc(e.releve.annee.total)+" · "+esc(e.releve.annee.pct)+" · "+esc(e.releve.annee.place)):"")
+    +'<div class="gris">* Des notes manquent.</div>';
+}
 function enfant(e){
   const couleur={"Payé":"ok","Impayé":"non","Partiel":""};
   const impayes=tab(e.mois).filter(m=>m.etat==="Impayé");
@@ -45,6 +62,7 @@ function enfant(e){
   ${tab(e.mois).map(m=>ligne(esc(m.m),esc(m.etat)+(m.reste&&m.etat!=="À venir"?" · reste "+esc(m.reste):""),couleur[m.etat]??"gris")).join("")}
   ${tab(e.frais).length?"<h3>FRAIS DE L'ÉTAT</h3>"+tab(e.frais).map(f=>ligne(f.t+(f.t===1?"ère":"ème")+" tranche"+(f.limite&&!f.paye?" (avant le "+esc(date(f.limite))+")":""),f.paye?"Payé":"Reste "+esc(f.reste),f.paye?"ok":"non")).join(""):""}
   <h3>PAIEMENTS</h3>${tab(e.paiements).map(p=>ligne(esc(date(p.date))+" · "+esc(p.mois||p.type),esc(p.montant))).join("")||'<div class="gris">Aucun paiement.</div>'}
+  ${notes(e)}
   <h3>ABSENCES ET RETARDS</h3>${tab(e.absences).map(a=>ligne(esc(date(a.date)),esc(a.statut),a.statut==="Absent"?"non":"")).join("")||'<div class="gris">Aucun.</div>'}</section>`;
 }
 async function voir(code){

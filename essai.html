@@ -4695,29 +4695,29 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
   function classesEleves(){ var c={}; DB.students.forEach(function(s){ if(s.section&&s.classe) c[classKey(s.section,s.classe,s.option)]=1; }); return Object.keys(c).sort(); }
   function labelClasse(k){ return String(k||"").split("|").join(" · "); }
   var PER_DEF=[{id:"P1",nom:"1ère période",exam:false,sem:"1er semestre"},{id:"P2",nom:"2ème période",exam:false,sem:"1er semestre"},{id:"Ex1",nom:"Examen 1er semestre",exam:true,sem:"1er semestre"},{id:"P3",nom:"3ème période",exam:false,sem:"2ème semestre"},{id:"P4",nom:"4ème période",exam:false,sem:"2ème semestre"},{id:"Ex2",nom:"Examen 2ème semestre",exam:true,sem:"2ème semestre"}];
-  function PER(){ var l=LST().periodes; return (Array.isArray(l)&&l.length)?l:PER_DEF; }
+  function PER(cl){ var p=cl&&(LST().periodesClasse||{})[cl]; if(Array.isArray(p)&&p.length) return p; var l=LST().periodes; return (Array.isArray(l)&&l.length)?l:PER_DEF; }
   var ANCIEN={maxP1:"maxPeriode",maxP2:"maxPeriode",maxP3:"maxPeriode",maxP4:"maxPeriode",maxEx1:"maxExamen",maxEx2:"maxExamen"};
   function maxVal(r,k){ var v=r[k]; if((v==null||v==="")&&ANCIEN[k]&&r[ANCIEN[k]]!=null) v=r[ANCIEN[k]]; return v; }
-  function totalMax(r){ return PER().reduce(function(t,q){ return t+(Number(maxVal(r,"max"+q.id))||0); },0); }
-  MODS.push({id:"modNotes",key:"matieres",icon:"📝",title:"Notes et bulletins",desc:"Matières de chaque classe, maximums, et saisie des notes.",view:"students_view",edit:"students_edit",periodes:true,
-    get fields(){ return [{k:"classe",l:"Classe *",t:"clsel",req:1},{k:"matiere",l:"Matière *",t:"text",req:1}].concat(PER().map(function(q){ return {k:"max"+q.id,l:"Maximum : "+q.nom,h:q.nom,t:"num",st:"any"}; })); },
-    get cols(){ return ["classe","matiere"].concat(PER().map(function(q){ return "max"+q.id; })); },
+  function totalMax(r){ return PER(r.classe).reduce(function(t,q){ return t+(Number(maxVal(r,"max"+q.id))||0); },0); }
+  MODS.push({id:"modNotes",key:"matieres",icon:"📝",title:"Notes et relevés",desc:"Cours de chaque classe, maximums, saisie des notes et relevés.",view:"students_view",edit:"students_edit",periodes:true,
+    get fields(){ return [{k:"classe",l:"Classe *",t:"clsel",src:"choisie",req:1},{k:"domaine",l:"Domaine"},{k:"rubrique",l:"Rubrique (ex. Français)"},{k:"bloc",l:"Sous-total (même texte = même groupe)"},{k:"matiere",l:"Cours *",t:"text",req:1},{k:"ordre",l:"Ordre sur le relevé",t:"num"}].concat(PER(Q.mc).map(function(q){ return {k:"max"+q.id,l:"Maximum : "+q.nom,h:q.nom,t:"num",st:"any"}; })); },
+    get cols(){ return ["classe","matiere"].concat(PER(Q.mc).map(function(q){ return "max"+q.id; })); },
     flagLabel:"Total",
     garde:function(r){ return M("notes").some(function(n){ return n.matiere===r.id && n.notes && Object.keys(n.notes).length; }) ? "Des notes sont déjà saisies pour cette matière : elle ne peut pas être supprimée." : ""; },
     flag:function(r){ return '<b>'+totalMax(r)+'</b>'; },
     sort:function(a,b){ return (a.classe||"").localeCompare(b.classe||"")||(a.matiere||"").localeCompare(b.matiere||""); },
     lib:function(r){ return labelClasse(r.classe)+" - "+(r.matiere||""); },
     valide:function(r,arr){
-      var pers=PER();
+      var pers=PER(r.classe);
       for(var q=0;q<pers.length;q++){ var v=r["max"+pers[q].id]; if(v!==""&&v!=null&&!(Number(v)>=0)) return "Les maximums doivent être des nombres positifs ou zéro."; }
       if(!(totalMax(r)>0)) return "Indiquez au moins un maximum supérieur à 0.";
-      if(arr.filter(function(x){ return x.id!==r.id && x.classe===r.classe && norm(x.matiere)===norm(r.matiere); }).length) return "Cette matière existe déjà pour cette classe.";
+      if(arr.filter(function(x){ return x.id!==r.id && x.classe===r.classe && norm(x.matiere)===norm(r.matiere) && norm(x.rubrique)===norm(r.rubrique); }).length) return "Cette matière existe déjà pour cette classe.";
       var avant=arr.filter(function(x){ return x.id===r.id; })[0];
       var ns=avant?M("notes").filter(function(n){ return n.matiere===r.id && n.notes && Object.keys(n.notes).length; }):[];
       if(ns.length){
         if(avant.classe!==r.classe) return "Des notes existent déjà : impossible de changer la classe de cette matière.";
         for(var z=0;z<ns.length;z++){ var mx=Number(maxVal(r,"max"+ns[z].periode))||0, ks=Object.keys(ns[z].notes);
-          for(var y=0;y<ks.length;y++){ if(Number(ns[z].notes[ks[y]])>mx){ var pp=PER().filter(function(q){ return q.id===ns[z].periode; })[0]; return "Des notes dépassent ce nouveau maximum ("+(pp?pp.nom:ns[z].periode)+")."; } } }
+          for(var y=0;y<ks.length;y++){ if(Number(ns[z].notes[ks[y]])>mx){ var pp=PER(r.classe).filter(function(q){ return q.id===ns[z].periode; })[0]; return "Des notes dépassent ce nouveau maximum ("+(pp?pp.nom:ns[z].periode)+")."; } } }
       }
       return "";
     }});
@@ -4833,27 +4833,150 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
     C.els.forEach(function(x,k){ if(String(x.id)===String(Q.be)) i=k; });
     return {cls:cls,cl:cl,C:C,i:i};
   }
-  function bulletinHtml(C,i,cl){
-    var x=C.els[i], pers=PER(), nm={}; M("notes").forEach(function(r){ nm[r.matiere+"|"+r.periode]=r.notes||{}; });
-    var ecole=(DB.settings&&DB.settings.school)||"", an=(DB.settings&&DB.settings.year)||"";
-    var B="border:1px solid #94a3b8;padding:5px 7px;font-size:12px;vertical-align:top", H=B+";background:#f1f5f9;font-weight:700", inc=false;
-    var tabA='<table style="width:100%;border-collapse:collapse;margin-top:12px"><thead><tr><th style="'+H+';text-align:left">Matière</th>'+pers.map(function(q){ return '<th style="'+H+';text-align:center">'+esc(q.nom)+'</th>'; }).join("")+'</tr></thead><tbody>'+
-      C.mats.map(function(m){ return '<tr><td style="'+B+'">'+esc(m.matiere)+'</td>'+pers.map(function(q){
-        var mx=Number(maxVal(m,"max"+q.id))||0; if(!(mx>0)) return '<td style="'+B+';text-align:center;color:#94a3b8">—</td>';
-        var v=(nm[m.id+"|"+q.id]||{})[String(x.id)];
-        return '<td style="'+B+';text-align:center">'+((v!=null&&v!=="")?esc(fn(Number(v)))+' / '+mx:'<span style="color:#94a3b8">— / '+mx+'</span>')+'</td>'; }).join("")+'</tr>'; }).join("")+'</tbody></table>';
-    var tabB='<table style="width:100%;border-collapse:collapse;margin-top:14px"><thead><tr><th style="'+H+';text-align:left">Résultats</th><th style="'+H+'">Total</th><th style="'+H+'">Maximum</th><th style="'+H+'">Pourcentage</th><th style="'+H+'">Place</th></tr></thead><tbody>'+
-      C.cols.map(function(c){ var r=c.res[i], classes=c.res.filter(function(z){ return z.place; }).length, star=(r.nb&&r.nb<r.att);
-        if(star) inc=true;
-        return '<tr><td style="'+B+'"><b>'+esc(c.nom)+'</b><br><span style="font-size:10px;color:#64748b">'+esc(c.type)+'</span></td>'+
-          '<td style="'+B+';text-align:center">'+(r.nb?esc(fn(r.ob)):'—')+'</td><td style="'+B+';text-align:center">'+(c.max>0?esc(fn(c.max)):'—')+'</td>'+
-          '<td style="'+B+';text-align:center">'+(r.nb?esc(fp(r.pct))+(star?' *':''):'—')+'</td><td style="'+B+';text-align:center">'+(r.place?esc(fplace(r.place))+' sur '+classes:'—')+'</td></tr>'; }).join("")+'</tbody></table>';
-    var sig='<table style="width:100%;border-collapse:collapse;margin-top:26px"><tr><td style="width:50%;padding:0 12px 0 0;font-size:12px;vertical-align:top">La Direction<div style="border-bottom:1px solid #475569;height:46px"></div></td><td style="width:50%;padding:0 0 0 12px;font-size:12px;vertical-align:top">Le Parent / Tuteur<div style="border-bottom:1px solid #475569;height:46px"></div></td></tr></table>';
-    return '<div class="bul" style="font-family:Arial,sans-serif;color:#101B32;background:#fff">'+
-      '<div style="text-align:center"><div style="font-size:18px;font-weight:700">'+esc(ecole)+'</div><div style="font-size:15px;font-weight:700;letter-spacing:1px;margin-top:2px">BULLETIN SCOLAIRE</div>'+(an?'<div style="font-size:12px;color:#475569">Année scolaire : '+esc(an)+'</div>':'')+'</div>'+
-      '<p style="margin:14px 0 0;font-size:13px">Élève : <b>'+esc(nomEleve(x))+'</b><br>Classe : <b>'+esc(labelClasse(cl))+'</b></p>'+tabA+tabB+
-      '<p style="margin:8px 0 0;font-size:11px;color:#64748b">'+(inc?'* Notes manquantes : elles comptent pour 0. ':'')+'Les élèves sans aucune note ne sont pas classés.</p>'+sig+'</div>';
+  /* ===== Relevé de notes : un modèle par classe ===== */
+  var TRIM_DEF=[];
+  [["1er trimestre","P1","P2","Ex1",1,2],["2ème trimestre","P3","P4","Ex2",3,4],["3ème trimestre","P5","P6","Ex3",5,6]].forEach(function(t){
+    TRIM_DEF.push({id:t[1],nom:(t[4]===1?"1ère":t[4]+"ème")+" période",exam:false,sem:t[0]},{id:t[2],nom:t[5]+"ème période",exam:false,sem:t[0]},{id:t[3],nom:"Examen "+t[0],exam:true,sem:t[0]}); });
+  /* bulletin du degré élémentaire : [domaine, rubrique, sous-total, cours, maximum par période] */
+  var DL="Domaine des langues", DM="Domaine des mathématiques, sciences et technologie", DU="Domaine de l'univers social et environnement", DA="Domaine des arts", DP="Domaine du développement personnel";
+  var MODELE=[[DL,"Langues congolaises","Langues congolaises","Expression orale",20],[DL,"Langues congolaises","Langues congolaises","Expression écrite",20],
+    [DL,"Français","Français","Vocabulaire",10],[DL,"Français","Français","Expression orale",20],
+    [DL,"","Lecture-écriture","Lecture-écriture en langues congolaises",30],
+    [DM,"Mathématiques",DM,"Mesures des grandeurs",10],[DM,"Mathématiques",DM,"Formes géométriques",10],[DM,"Mathématiques",DM,"Numération",20],[DM,"Mathématiques",DM,"Opérations",20],[DM,"Mathématiques",DM,"Problèmes",20],
+    [DM,"Sciences",DM,"Sciences d'éveil",20],[DM,"Technologie",DM,"Technologie",10],
+    [DU,"",DU,"Éducation civique et morale",10],[DU,"",DU,"Éducation à la santé et à l'environnement",10],
+    [DA,"Éducation artistique",DA,"Arts plastiques",10],[DA,"Éducation artistique",DA,"Arts dramatiques",10],
+    [DP,"",DP,"Éducation physique et sportive",10],[DP,"",DP,"Initiation aux travaux productifs",10],[DP,"",DP,"Religion",10]];
+  var idNeuf=function(){ return "m"+Date.now().toString(36)+Math.random().toString(36).slice(2,8); };
+  function coursDe(cl){ return M("matieres").filter(function(r){ return r.classe===cl; }).sort(function(a,b){ return (Number(a.ordre)||999)-(Number(b.ordre)||999) || (a.matiere||"").localeCompare(b.matiere||""); }); }
+  function nomM(r){ var double=coursDe(r.classe).filter(function(x){ return norm(x.matiere)===norm(r.matiere); }).length>1; return r.matiere+(double&&r.rubrique?" ("+r.rubrique+")":""); }
+  function fixerPeriodes(cl,liste){ var l=LST(); if(!l.periodesClasse) l.periodesClasse={}; l.periodesClasse[cl]=liste.map(function(q){ return {id:q.id,nom:q.nom,exam:!!q.exam,sem:q.sem||""}; }); }
+  function classesModele(){ return toutesClasses().filter(function(k){ var p=k.split("|"); return !(!p[2] && isClassWithOption(p[0],p[1]) && !elevesClasse(k).length); }); }
+  function classeMat(){ var c=classesModele(); if(c.indexOf(Q.mc)<0) Q.mc=c.filter(function(k){ return elevesClasse(k).length; })[0]||c[0]||""; return Q.mc; }
+  /* ajoute seulement les cours absents : rien n'est remplacé ni effacé */
+  function ajouterCours(cl,source){
+    var deja=coursDe(cl), n=0;
+    source.forEach(function(s){ if(deja.some(function(x){ return norm(x.matiere)===norm(s.matiere)&&norm(x.rubrique)===norm(s.rubrique); })) return;
+      M("matieres").push(Object.assign({},s,{id:idNeuf(),classe:cl})); n++; });
+    return n;
   }
+  function coursModele(){ return MODELE.map(function(x,i){ var r={domaine:x[0],rubrique:x[1],bloc:x[2],matiere:x[3],ordre:(i+1)*10}; TRIM_DEF.forEach(function(q){ r["max"+q.id]=String(q.exam?x[4]*2:x[4]); }); return r; }); }
+  function peutModeler(m){ return ecrire(m,["c"])&&can("settings_edit"); }
+  function appliquerModele(m,tous){
+    if(!exiger(m)||!can("settings_edit")) return;
+    var cls=tous?classesModele().filter(function(k){ return !coursDe(k).length; }):[classeMat()];
+    if(!cls.length){ toast("Toutes les classes ont déjà des cours."); return; }
+    if(!confirm(tous?"Ajouter le modèle ("+MODELE.length+" cours, 3 trimestres) à "+cls.length+" classe(s) sans cours ?":"Ajouter le modèle à "+labelClasse(cls[0])+" ? Les cours déjà présents ne changent pas.")) return;
+    var total=0; cls.forEach(function(k){ if(!coursDe(k).length) fixerPeriodes(k,TRIM_DEF); total+=ajouterCours(k,coursModele()); });
+    try{ audit("Modèle de cours ajouté à "+cls.length+" classe(s)"); }catch(x){}
+    save(); toast("✅ "+total+" cours ajoutés"); rendre(m);
+  }
+  function copierModele(m){
+    if(!exiger(m)||!can("settings_edit")) return;
+    var el=document.querySelector("#"+m.id+" [data-cp]"), src=el&&el.value, cl=classeMat();
+    if(!src){ toast("Choisissez la classe à copier.",true); return; }
+    if(!confirm("Copier les cours de "+labelClasse(src)+" vers "+labelClasse(cl)+" ? Les cours déjà présents ne changent pas.")) return;
+    if(!coursDe(cl).length) fixerPeriodes(cl,PER(src));
+    var n=ajouterCours(cl,coursDe(src));
+    save(); toast("✅ "+n+" cours copiés"); rendre(m);
+  }
+  function matieresHtml(m,impr){
+    var cl=classeMat(), cours=coursDe(cl), pers=PER(cl), e=ecrire(m), h="";
+    if(!impr){
+      h+='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:8px"><select data-mc="1" style="flex:1">'+classesModele().map(function(k){ return '<option value="'+escAttr(k)+'" '+(k===cl?"selected":"")+'>'+esc(labelClasse(k))+(coursDe(k).length?" · "+coursDe(k).length+" cours":"")+'</option>'; }).join("")+'</select></div>';
+      if(peutModeler(m)){
+        var sources=classesModele().filter(function(k){ return k!==cl&&coursDe(k).length; });
+        h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><button class="btn light" data-act="modele">📋 Modèle pour cette classe</button><button class="btn light" data-act="modeletous">📋 Toutes les classes sans cours</button></div>';
+        if(sources.length) h+='<div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px"><select data-cp="1" style="flex:1"><option value="">Copier depuis une classe…</option>'+sources.map(function(k){ return '<option value="'+escAttr(k)+'">'+esc(labelClasse(k))+'</option>'; }).join("")+'</select><button class="btn light" data-act="copier">Copier</button></div>';
+      }
+    } else h+='<p><b>'+esc(labelClasse(cl))+'</b></p>';
+    if(!cours.length) return h+'<p style="padding:14px;color:#64748b">Aucun cours dans cette classe. Utilisez le modèle, copiez une classe, ou touchez « Ajouter ».</p>';
+    var dom="", rub="", premiere=pers.filter(function(q){ return !q.exam; })[0]||pers[0];
+    h+='<table style="width:100%;border-collapse:collapse;font-size:13px"><thead><tr><th style="'+TH+'">Cours</th><th style="'+TH+'">Max période</th><th style="'+TH+'">Max année</th>'+(e&&!impr?'<th style="'+TH+'"></th>':'')+'</tr></thead><tbody>';
+    cours.forEach(function(r){
+      if((r.domaine||"")!==dom){ dom=r.domaine||""; rub=""; h+='<tr><td colspan="4" style="'+TD+';font-weight:700;background:#eef2f7;color:#101B32">'+esc(dom||"Sans domaine")+'</td></tr>'; }
+      if((r.rubrique||"")!==rub){ rub=r.rubrique||""; if(rub) h+='<tr><td colspan="4" style="'+TD+';font-weight:700;font-size:12px">'+esc(rub)+'</td></tr>'; }
+      h+='<tr><td style="'+TD+'">'+esc(r.matiere)+'</td><td style="'+TD+'">'+esc(Number(maxVal(r,"max"+premiere.id))||0)+'</td><td style="'+TD+'">'+esc(totalMax(r))+'</td>'+
+        (e&&!impr?'<td style="'+TD+';white-space:nowrap"><button class="btn light" data-act="edit" data-id="'+escAttr(r.id)+'">✏️</button> <button class="btn light" data-act="del" data-id="'+escAttr(r.id)+'">🗑️</button></td>':'')+'</tr>';
+    });
+    var mp=cours.reduce(function(t,r){ return t+(Number(maxVal(r,"max"+premiere.id))||0); },0), ma=cours.reduce(function(t,r){ return t+totalMax(r); },0);
+    return h+'<tr><td style="'+TD+';font-weight:700">Maxima généraux</td><td style="'+TD+';font-weight:700">'+mp+'</td><td style="'+TD+';font-weight:700">'+ma+'</td>'+(e&&!impr?'<td></td>':'')+'</tr></tbody></table>';
+  }
+  /* feuille à recopier sur le bulletin officiel (ce n'est pas le bulletin) */
+  function bulletinHtml(C,i,cl){
+    var x=C.els[i], pers=PER(cl), sid=String(x.id), nm={}; M("notes").forEach(function(r){ nm[r.matiere+"|"+r.periode]=r.notes||{}; });
+    var note=function(r,q){ var v=(nm[r.id+"|"+q.id]||{})[sid]; return (v==null||v==="")?null:Number(v); };
+    var maxi=function(r,q){ return Number(maxVal(r,"max"+q.id))||0; };
+    /* une période « commencée » a au moins une note dans la classe */
+    var commencee=function(q){ return C.mats.some(function(r){ return Object.keys(nm[r.id+"|"+q.id]||{}).length>0; }); };
+    var groupes=[]; pers.forEach(function(q){ var g=groupes.filter(function(z){ return q.sem&&z.nom===q.sem; })[0]; if(!g){ g={nom:q.sem||"",pers:[]}; groupes.push(g); } g.pers.push(q); });
+    var cols=[]; groupes.forEach(function(g){ g.pers.forEach(function(q){ cols.push({t:q.exam?"Ex.":q.nom.replace(/ période/i," P"),pers:[q],g:g}); }); if(g.nom) cols.push({t:"Total",pers:g.pers,g:g,tot:1}); });
+    cols.push({t:"Année",pers:pers,tot:1});
+    var somme=function(liste,qs){ var ob=0,mx=0,nb=0,att=0; liste.forEach(function(r){ qs.forEach(function(q){ var m=maxi(r,q); if(!(m>0)) return; mx+=m; if(commencee(q)) att++; var v=note(r,q); if(v!=null){ ob+=v; nb++; } }); }); return {ob:ob,max:mx,nb:nb,manque:nb<att}; };
+    var vu=function(s){ return s.nb?fn(s.ob)+(s.manque?"*":""):""; };
+    var B="border:1px solid #64748b;padding:3px 4px;font-size:11px;text-align:center", L=B+";text-align:left", G=B+";font-weight:700;background:#eef2f7", n=cols.length+2;
+    var h='<table style="width:100%;border-collapse:collapse;margin-top:10px"><thead><tr><th style="'+G+'" rowspan="2">Cours</th><th style="'+G+'" rowspan="2">Max<br>pér.</th>'+
+      groupes.map(function(g){ return '<th style="'+G+'" colspan="'+(g.pers.length+(g.nom?1:0))+'">'+esc(g.nom)+'</th>'; }).join("")+'<th style="'+G+'" rowspan="2">Total<br>année</th></tr><tr>'+
+      cols.slice(0,-1).map(function(c){ return '<th style="'+G+'">'+esc(c.t)+'</th>'; }).join("")+'</tr></thead><tbody>';
+    var dom="", rub="";
+    C.mats.forEach(function(r,k){
+      if((r.domaine||"")!==dom){ dom=r.domaine||""; rub=""; if(dom) h+='<tr><td style="'+G+'" colspan="'+n+'">'+esc(dom)+'</td></tr>'; }
+      if((r.rubrique||"")!==rub){ rub=r.rubrique||""; if(rub) h+='<tr><td style="'+L+';font-weight:700" colspan="'+n+'">'+esc(rub)+'</td></tr>'; }
+      var pp=pers.filter(function(q){ return !q.exam; })[0]||pers[0];
+      h+='<tr><td style="'+L+'">'+esc(r.matiere)+'</td><td style="'+B+'">'+maxi(r,pp)+'</td>'+cols.map(function(c){ return '<td style="'+B+(c.tot?";font-weight:700":"")+'">'+vu(somme([r],c.pers))+'</td>'; }).join("")+'</tr>';
+      var bloc=r.bloc||"", suivant=C.mats[k+1];
+      if(bloc && !(suivant&&suivant.bloc===bloc&&suivant.domaine===r.domaine)){
+        var l=C.mats.filter(function(z){ return z.bloc===bloc&&(z.domaine||"")===(r.domaine||""); });
+        if(l.length>1){ var pm=l.reduce(function(t,z){ return t+maxi(z,pp); },0);
+          h+='<tr><td style="'+L+';font-weight:700">Sous-total</td><td style="'+B+';font-weight:700">'+pm+'</td>'+cols.map(function(c){ var s=somme(l,c.pers); return '<td style="'+B+';font-weight:700">'+vu(s)+'<div style="font-weight:400;font-size:9px;color:#64748b">/'+s.max+'</div></td>'; }).join("")+'</tr>'; }
+      }
+    });
+    var rang=function(c){ if(!c.pers.every(commencee)) return null;
+      var tous=C.els.map(function(z){ var ob=0,nb=0,mx=0; C.mats.forEach(function(r){ c.pers.forEach(function(q){ var m=maxi(r,q); if(!(m>0)) return; mx+=m; var v=(nm[r.id+"|"+q.id]||{})[String(z.id)]; if(v!=null&&v!==""){ ob+=Number(v); nb++; } }); }); return {id:String(z.id),nb:nb,pct:mx>0?ob/mx*100:0}; }).filter(function(z){ return z.nb>0; });
+      var moi=tous.filter(function(z){ return z.id===sid; })[0]; if(!moi) return null;
+      return {pct:moi.pct,place:1+tous.filter(function(z){ return Math.round(z.pct*100)>Math.round(moi.pct*100); }).length,nb:tous.length}; };
+    var rs=cols.map(rang), pied=function(t,f){ return '<tr><td style="'+L+';font-weight:700" colspan="2">'+t+'</td>'+cols.map(function(c,k){ return '<td style="'+B+';font-weight:700">'+f(c,rs[k])+'</td>'; }).join("")+'</tr>'; };
+    h+=pied("Maxima généraux",function(c){ return somme(C.mats,c.pers).max; })+pied("Total obtenu",function(c){ return vu(somme(C.mats,c.pers)); })+
+      pied("Pourcentage",function(c,r){ return r?esc(fp(r.pct)):""; })+pied("Place",function(c,r){ return r?esc(fplace(r.place))+"<br>sur "+r.nb:""; })+'</tbody></table>';
+    var ecole=(DB.settings&&DB.settings.school)||"", an=(DB.settings&&DB.settings.year)||"";
+    return '<div class="bul" style="font-family:Arial,sans-serif;color:#101B32;background:#fff"><div style="text-align:center"><div style="font-size:16px;font-weight:700">'+esc(ecole)+'</div><div style="font-size:14px;font-weight:700;letter-spacing:1px">RELEVÉ DE NOTES</div><div style="font-size:11px;color:#475569">Année scolaire : '+esc(an)+' · À recopier sur le bulletin officiel</div></div>'+
+      '<p style="margin:10px 0 0;font-size:12px">Élève : <b>'+esc(nomEleve(x))+'</b><br>Classe : <b>'+esc(labelClasse(cl))+'</b> · '+C.els.length+' élève(s)</p>'+h+
+      '<p style="margin:6px 0 0;font-size:10px;color:#64748b">* Des notes manquent : elles comptent pour 0. Pourcentage et place : seulement quand toutes les périodes de la colonne ont des notes.</p></div>';
+  }
+  /* relevé d'un seul enfant, envoyé à sa famille (mêmes calculs que le relevé de l'école) */
+  window.BALEDI_RELEVE=function(x){
+    var cl=classKey(x.section,x.classe,x.option), mats=coursDe(cl), pers=PER(cl), sid=String(x.id), nm={}, els=elevesClasse(cl);
+    M("notes").forEach(function(r){ nm[r.matiere+"|"+r.periode]=r.notes||{}; });
+    var note=function(r,q,id){ var v=(nm[r.id+"|"+q.id]||{})[id||sid]; return (v==null||v==="")?null:Number(v); };
+    var maxi=function(r,q){ return Number(maxVal(r,"max"+q.id))||0; };
+    var commencee=function(q){ return mats.some(function(r){ return Object.keys(nm[r.id+"|"+q.id]||{}).length>0; }); };
+    var somme=function(liste,qs,id){ var ob=0,mx=0,nb=0,att=0; liste.forEach(function(r){ qs.forEach(function(q){ var m=maxi(r,q); if(!(m>0)) return; mx+=m; if(commencee(q)) att++; var v=note(r,q,id); if(v!=null){ ob+=v; nb++; } }); }); return {ob:ob,max:mx,nb:nb,manque:nb<att}; };
+    var vu=function(s){ return s.nb?fn(s.ob)+(s.manque?"*":""):""; };
+    var rang=function(qs){ if(!qs.every(commencee)) return {pct:"",place:""};
+      var tous=els.map(function(z){ var s=somme(mats,qs,String(z.id)); return {id:String(z.id),nb:s.nb,pct:s.max>0?s.ob/s.max*100:0}; }).filter(function(z){ return z.nb>0; });
+      var moi=tous.filter(function(z){ return z.id===sid; })[0]; if(!moi) return {pct:"",place:""};
+      return {pct:fp(moi.pct),place:fplace(1+tous.filter(function(z){ return Math.round(z.pct*100)>Math.round(moi.pct*100); }).length)+" sur "+tous.length}; };
+    var groupes=[]; pers.forEach(function(q){ var g=groupes.filter(function(z){ return q.sem&&z.nom===q.sem; })[0]; if(!g){ g={nom:q.sem||q.nom,sem:q.sem,pers:[]}; groupes.push(g); } g.pers.push(q); });
+    var out=groupes.filter(function(g){ return g.pers.some(commencee); }).map(function(g){
+      var cols=g.pers.map(function(q){ return {t:q.exam?"Ex.":q.nom.replace(/ période/i," P"),q:[q]}; }); if(g.sem) cols.push({t:"Total",q:g.pers});
+      var lignes=[], dom="", rub="";
+      mats.forEach(function(r,k){
+        if((r.domaine||"")!==dom){ dom=r.domaine||""; rub=""; if(dom) lignes.push({t:"d",n:dom}); }
+        if((r.rubrique||"")!==rub){ rub=r.rubrique||""; if(rub) lignes.push({t:"r",n:rub}); }
+        lignes.push({t:"l",n:r.matiere,v:cols.map(function(c){ var s=somme([r],c.q); return s.nb?vu(s)+"/"+s.max:""; })});
+        var bloc=r.bloc||"", suivant=mats[k+1];
+        if(bloc && !(suivant&&suivant.bloc===bloc&&suivant.domaine===r.domaine)){
+          var l=mats.filter(function(z){ return z.bloc===bloc&&(z.domaine||"")===(r.domaine||""); });
+          if(l.length>1) lignes.push({t:"s",n:"Sous-total",v:cols.map(function(c){ var s=somme(l,c.q); return s.nb?vu(s)+"/"+s.max:""; })});
+        }
+      });
+      var rs=cols.map(function(c){ return rang(c.q); });
+      return {nom:g.nom,cols:cols.map(function(c){ return c.t; }),lignes:lignes,
+        total:cols.map(function(c){ var s=somme(mats,c.q); return s.nb?vu(s)+"/"+s.max:""; }),pct:rs.map(function(r){ return r.pct; }),place:rs.map(function(r){ return r.place; })};
+    });
+    var an=rang(pers), t=somme(mats,pers);
+    return {groupes:out,annee:an.pct?{total:vu(t)+"/"+t.max,pct:an.pct,place:an.place}:""};
+  };
   function bulletinsHtml(){
     var S=selBul(); if(!S.cls.length) return '<p style="padding:14px;color:#64748b">Définissez d’abord les matières de vos classes (vue « Matières »).</p>';
     var sel='<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><select data-bc="1">'+S.cls.map(function(k){ return '<option value="'+escAttr(k)+'" '+(k===S.cl?"selected":"")+'>'+esc(labelClasse(k))+'</option>'; }).join("")+'</select>'+
@@ -4863,12 +4986,12 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
     return sel+'<div style="border:1px solid #e2e8f0;border-radius:10px;padding:14px;overflow-x:auto;background:#fff;min-width:0">'+bulletinHtml(S.C,S.i,S.cl)+'</div>';
   }
   function imprimerBulletins(tous){
-    var S=selBul(); if(!S.cls.length||!S.C.els.length){ toast("Aucun bulletin à imprimer.",true); return; }
+    var S=selBul(); if(!S.cls.length||!S.C.els.length){ toast("Aucun relevé à imprimer.",true); return; }
     var items=tous?S.C.els.map(function(x,k){ return bulletinHtml(S.C,k,S.cl); }):[bulletinHtml(S.C,S.i,S.cl)];
     var vieux=document.getElementById("modPrintFrame"); if(vieux) vieux.remove();
     var f=document.createElement("iframe"); f.id="modPrintFrame"; f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f);
     var d=f.contentWindow.document; d.open();
-    d.write('<!doctype html><meta charset="utf-8"><title>Bulletins</title><style>@page{margin:12mm}body{margin:0;font-family:Arial,sans-serif;color:#000}.bul{page-break-after:always}.bul:last-child{page-break-after:auto}</style>'+items.join(""));
+    d.write('<!doctype html><meta charset="utf-8"><title>Relevés de notes</title><style>@page{size:A4 landscape;margin:8mm}body{margin:0;font-family:Arial,sans-serif;color:#000}.bul{page-break-after:always}.bul:last-child{page-break-after:auto}</style>'+items.join(""));
     d.close();
     setTimeout(function(){ try{ f.contentWindow.focus(); f.contentWindow.print(); }catch(e){ toast("Impression impossible",true); } setTimeout(function(){ if(f.parentNode) f.remove(); },60000); },300);
   }
@@ -4877,11 +5000,11 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
   function fp(p){ return p==null?"—":(Math.round(p*10)/10+"").replace(".",",")+" %"; }
   function fplace(n){ return n?(n===1?"1er":n+"e"):"—"; }
   function calcClasse(cl){
-    var mats=M("matieres").filter(function(r){ return r.classe===cl; }), els=elevesClasse(cl), pers=PER(), nm={};
+    var mats=coursDe(cl), els=elevesClasse(cl), pers=PER(cl), nm={};
     M("notes").forEach(function(r){ nm[r.matiere+"|"+r.periode]=r.notes||{}; });
     var cols=pers.map(function(q){ return {k:"p:"+q.id,nom:q.nom,type:q.exam?"Examen":"Période",ids:[q.id]}; }), sems=[];
     pers.forEach(function(q){ if(q.sem && sems.indexOf(q.sem)<0) sems.push(q.sem); });
-    sems.forEach(function(sn){ cols.push({k:"s:"+sn,nom:sn,type:"Semestre",ids:pers.filter(function(q){ return q.sem===sn; }).map(function(q){ return q.id; })}); });
+    sems.forEach(function(sn){ cols.push({k:"s:"+sn,nom:sn,type:/trimestre/i.test(sn)?"Trimestre":"Semestre",ids:pers.filter(function(q){ return q.sem===sn; }).map(function(q){ return q.id; })}); });
     cols.push({k:"a",nom:"Année",type:"Année",ids:pers.map(function(q){ return q.id; })});
     cols.forEach(function(c){
       c.max=0; mats.forEach(function(m){ c.ids.forEach(function(id){ c.max+=Number(maxVal(m,"max"+id))||0; }); });
@@ -4920,11 +5043,12 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
         return '<tr><td style="'+TD+'">'+esc(fplace(r.place))+'</td><td style="'+TD+'">'+esc(nomEleve(r.s))+'</td><td style="'+TD+'">'+esc(fn(r.ob)+" / "+fn(col.max))+'</td><td style="'+TD+'"><b>'+esc(fp(r.nb?r.pct:null))+'</b></td><td style="'+TD+'">'+esc(etat)+'</td></tr>'; }).join("")+'</tbody></table>'+leg;
   }
   function enSaisie(m){ return m.id==="modNotes" && Q.vueN==="saisie"; }
-  function classesAvecMatieres(){ var c={}; M("matieres").forEach(function(r){ if(r.classe) c[r.classe]=1; }); return Object.keys(c).sort(); }
+  function enMatieres(m){ return m.id==="modNotes" && (!Q.vueN||Q.vueN==="matieres"); }
+  function classesAvecMatieres(){ var c={}; M("matieres").forEach(function(r){ if(r.classe) c[r.classe]=1; }); return Object.keys(c).sort().sort(function(a,b){ return (elevesClasse(b).length?1:0)-(elevesClasse(a).length?1:0); }); } /* classes avec élèves d’abord */
   function etatSaisie(){
     var cls=classesAvecMatieres(), cl=cls.indexOf(Q.snCl)>=0?Q.snCl:(cls[0]||"");
-    var mats=M("matieres").filter(function(r){ return r.classe===cl; }).sort(function(a,b){ return (a.matiere||"").localeCompare(b.matiere||""); });
-    var mat=mats.filter(function(r){ return r.id===Q.snMat; })[0]||mats[0]||null, pers=PER(), per=pers.filter(function(q){ return q.id===Q.snPer; })[0]||pers[0];
+    var mats=coursDe(cl);
+    var mat=mats.filter(function(r){ return r.id===Q.snMat; })[0]||mats[0]||null, pers=PER(cl), per=pers.filter(function(q){ return q.id===Q.snPer; })[0]||pers[0];
     return {cls:cls,cl:cl,mats:mats,mat:mat,pers:pers,per:per,max:(mat&&per)?(Number(maxVal(mat,"max"+per.id))||0):0};
   }
   function toutesClasses(){
@@ -4935,13 +5059,13 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
   }
   function elevesClasse(cl){ return DB.students.filter(function(s){ return classKey(s.section,s.classe,s.option)===cl; }).sort(function(a,b){ return nomEleve(a).localeCompare(nomEleve(b)); }); }
   function notesSaisies(e){ var r=e.mat&&e.per?M("notes").filter(function(x){ return x.matiere===e.mat.id && x.periode===e.per.id; })[0]:null; return {rec:r,notes:(r&&r.notes)||{}}; }
-  function titreSaisie(){ var e=etatSaisie(); return e.mat&&e.per?labelClasse(e.cl)+" · "+e.mat.matiere+" · "+e.per.nom:""; }
+  function titreSaisie(){ var e=etatSaisie(); return e.mat&&e.per?labelClasse(e.cl)+" · "+nomM(e.mat)+" · "+e.per.nom:""; }
   function saisieHtml(){
     var e=etatSaisie(); if(!e.cls.length) return '<p style="padding:14px;color:#64748b">Définissez d\u2019abord les matières de vos classes, dans la vue « Matières ».</p>';
     var canE=SECS.some(function(c){ return droit("notes",c,"c")||droit("notes",c,"m"); }), sel=function(k,list,cur,lab){ return '<select data-sn="'+k+'" style="flex:1;min-width:130px">'+list.map(function(x){ return '<option value="'+escAttr(x.v)+'" '+(x.v===cur?'selected':'')+'>'+esc(x.t)+'</option>'; }).join("")+'</select>'; };
     var h='<div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">'+
       sel("cl",e.cls.map(function(k){ return {v:k,t:labelClasse(k)}; }),e.cl)+
-      sel("mat",e.mats.map(function(r){ return {v:r.id,t:r.matiere}; }),e.mat&&e.mat.id)+
+      sel("mat",e.mats.map(function(r){ return {v:r.id,t:nomM(r)}; }),e.mat&&e.mat.id)+
       sel("per",e.pers.map(function(q){ return {v:q.id,t:q.nom}; }),e.per&&e.per.id)+'</div>';
     if(!e.max) return h+'<p style="padding:14px;color:#64748b">Cette matière n\u2019est pas évaluée à cette période (maximum 0). Choisissez une autre période, ou changez le maximum dans la vue « Matières ».</p>';
     var el=elevesClasse(e.cl), sv=notesSaisies(e).notes;
@@ -5004,6 +5128,7 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
     if(enRelances(m)){ el.innerHTML=relancesHtml(false); return; }
     if(enSemaine(m)){ el.innerHTML=semaineHtml(); return; }
     if(parEleve(m)){ el.innerHTML=parEleveHtml(); return; }
+    if(enMatieres(m)){ el.innerHTML=matieresHtml(m); return; }
     if(enSaisie(m)){ el.innerHTML=saisieHtml(); return; }
     if(enResultats(m)){ el.innerHTML=resultatsHtml(); return; }
     if(enBulletins(m)){ el.innerHTML=bulletinsHtml(); return; }
@@ -5012,7 +5137,7 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
   }
   function imprimer(m){
     if(enBulletins(m)){ imprimerBulletins(false); return; }
-    var contenu=enRelances(m)?relancesHtml(true):enSemaine(m)?semaineHtml():(parEleve(m)?parEleveHtml():(enSaisie(m)?saisiePrintHtml():(enResultats(m)?resultatsHtml(true):tableHtml(cible(m),lignes(cible(m)),false))));
+    var contenu=enMatieres(m)?matieresHtml(m,true):enRelances(m)?relancesHtml(true):enSemaine(m)?semaineHtml():(parEleve(m)?parEleveHtml():(enSaisie(m)?saisiePrintHtml():(enResultats(m)?resultatsHtml(true):tableHtml(cible(m),lignes(cible(m)),false))));
     var ecole=(DB.settings&&DB.settings.school)||"BALEDI", sous=enSemaine(m)&&classeActive()?" — "+labelClasse(classeActive()):(parEleve(m)?" — par élève":(cible(m)!==m?" — catalogue":(enSaisie(m)?" — "+titreSaisie():(enResultats(m)?" — résultats":""))));
     var vieux=document.getElementById("modPrintFrame"); if(vieux) vieux.remove();
     var f=document.createElement("iframe"); f.id="modPrintFrame"; f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0"; document.body.appendChild(f);
@@ -5036,9 +5161,9 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
       var optMod=MESSAGE_TEMPLATES.map(function(x){ return '<option value="'+escAttr(x.id)+'" '+(x.id===rc.modele?"selected":"")+'>'+esc(x.name)+'</option>'; }).join("");
       h+='<div style="display:flex;gap:8px;margin-bottom:10px;flex-wrap:wrap"><select data-rel="mois">'+optM+'</select><select data-rel="section">'+optS+'</select><select data-rel="type">'+optT+'</select><select data-rel="modele">'+optMod+'</select></div>'; }
     if(m.id==="modDiscipline") h+='<div style="display:flex;gap:8px;margin-bottom:10px"><select data-vued="1"><option value="liste"'+(Q.vueD==="eleve"?"":" selected")+'>Vue liste</option><option value="eleve"'+(Q.vueD==="eleve"?" selected":"")+'>Par élève</option></select></div>';
-    if(m.id==="modNotes") h+='<div style="display:flex;gap:8px;margin-bottom:10px"><select data-vuen="1"><option value="matieres"'+(Q.vueN==="saisie"?"":" selected")+'>Matières</option><option value="saisie"'+(Q.vueN==="saisie"?" selected":"")+'>Saisie des notes</option><option value="resultats"'+(Q.vueN==="resultats"?" selected":"")+'>Résultats</option><option value="bulletins"'+(Q.vueN==="bulletins"?" selected":"")+'>Bulletins</option></select></div>';
+    if(m.id==="modNotes") h+='<div style="display:flex;gap:8px;margin-bottom:10px"><select data-vuen="1"><option value="matieres"'+(Q.vueN==="saisie"?"":" selected")+'>Matières</option><option value="saisie"'+(Q.vueN==="saisie"?" selected":"")+'>Saisie des notes</option><option value="resultats"'+(Q.vueN==="resultats"?" selected":"")+'>Résultats</option><option value="bulletins"'+(Q.vueN==="bulletins"?" selected":"")+'>Relevé de notes</option></select></div>';
     if(m.id==="modNotes"&&Q.vueN==="resultats") h+=resSelects();
-    if(!enSemaine(m)&&!enSaisie(m)&&!enResultats(m)&&!enBulletins(m)&&!enRelances(m)) h+='<input data-q="1" placeholder="Rechercher…" value="'+escAttr(Q[m.id]||"")+'" style="width:100%;margin-bottom:10px">';
+    if(!enSemaine(m)&&!enSaisie(m)&&!enResultats(m)&&!enBulletins(m)&&!enRelances(m)&&!enMatieres(m)) h+='<input data-q="1" placeholder="Rechercher…" value="'+escAttr(Q[m.id]||"")+'" style="width:100%;margin-bottom:10px">';
     return h;
   }
   function rendre(m){
@@ -5050,16 +5175,18 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
   }
   function editerPeriodes(m){
     if(!exiger(m)) return;
-    var rows=PER().map(function(q){ return {id:q.id,nom:q.nom,exam:!!q.exam,sem:q.sem||""}; });
-    openModal("⚙️ Périodes et examens",'<form id="modForm"><p style="margin:0 0 10px;color:#64748b;font-size:13px">Ajoutez, retirez ou renommez les périodes et les examens, dans l\u2019ordre de l\u2019année. Cochez « Examen » pour un examen. Les lignes qui ont le même « Semestre » (par exemple « 1er semestre ») sont regroupées pour calculer les résultats du semestre. Laissez vide pour ne pas les regrouper. Retirer une période n\u2019efface rien.</p><div id="perBox"></div>'+
-      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn light" id="perAdd">＋ Ajouter</button><button type="button" class="btn light" id="perDef">Valeurs de départ</button></div>'+
+    var cl=enSaisie(m)?etatSaisie().cl:(enResultats(m)?(Q.rc||classesAvecMatieres()[0]):(enBulletins(m)?(Q.bc||classesAvecMatieres()[0]):classeMat()));
+    var rows=PER(cl).map(function(q){ return {id:q.id,nom:q.nom,exam:!!q.exam,sem:q.sem||""}; });
+    openModal("⚙️ Périodes : "+labelClasse(cl),'<form id="modForm"><p style="margin:0 0 10px;color:#64748b;font-size:13px">Ajoutez, retirez ou renommez les périodes et les examens, dans l\u2019ordre de l\u2019année. Cochez « Examen » pour un examen. Les lignes qui ont le même trimestre ou semestre (par exemple « 1er trimestre ») sont regroupées pour calculer son total. Laissez vide pour ne pas les regrouper. Retirer une période n\u2019efface rien.</p><div id="perBox"></div>'+
+      '<div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:6px"><button type="button" class="btn light" id="perAdd">＋ Ajouter</button><button type="button" class="btn light" id="perDef">2 semestres</button><button type="button" class="btn light" id="perTrim">3 trimestres</button></div>'+
       '<div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end"><button type="button" class="btn light" id="modCancel">Annuler</button><button class="btn" type="submit">Enregistrer</button></div></form>');
     var box=document.getElementById("perBox"), fm=document.getElementById("modForm");
-    function dessiner(){ box.innerHTML=rows.map(function(r,i){ return '<div data-row="'+i+'" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0"><input data-nom value="'+escAttr(r.nom)+'" placeholder="Nom" maxlength="40" style="flex:1 1 150px;min-width:0"><input data-sem value="'+escAttr(r.sem)+'" placeholder="Semestre" maxlength="30" style="flex:0 1 120px;min-width:0"><label style="font-size:12px;white-space:nowrap"><input type="checkbox" data-exam '+(r.exam?'checked':'')+'> Examen</label><button type="button" class="btn light" data-del="'+i+'">✖</button></div>'; }).join(""); }
+    function dessiner(){ box.innerHTML=rows.map(function(r,i){ return '<div data-row="'+i+'" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #e2e8f0"><input data-nom value="'+escAttr(r.nom)+'" placeholder="Nom" maxlength="40" style="flex:1 1 150px;min-width:0"><input data-sem value="'+escAttr(r.sem)+'" placeholder="Trimestre ou semestre" maxlength="30" style="flex:0 1 120px;min-width:0"><label style="font-size:12px;white-space:nowrap"><input type="checkbox" data-exam '+(r.exam?'checked':'')+'> Examen</label><button type="button" class="btn light" data-del="'+i+'">✖</button></div>'; }).join(""); }
     function lire(){ var old=rows; rows=[].map.call(box.querySelectorAll("[data-row]"),function(el){ return {id:old[+el.getAttribute("data-row")].id,nom:el.querySelector("[data-nom]").value,exam:el.querySelector("[data-exam]").checked,sem:el.querySelector("[data-sem]").value}; }); }
     dessiner();
     document.getElementById("modCancel").onclick=closeModal;
     document.getElementById("perAdd").onclick=function(){ lire(); if(rows.length>=12){ toast("⚠️ 12 périodes au maximum.",true); return; } rows.push({id:"X"+Date.now().toString(36)+Math.random().toString(36).slice(2,5),nom:"",exam:false,sem:""}); dessiner(); };
+    document.getElementById("perTrim").onclick=function(){ rows=TRIM_DEF.map(function(q){ return {id:q.id,nom:q.nom,exam:q.exam,sem:q.sem}; }); dessiner(); };
     document.getElementById("perDef").onclick=function(){ rows=PER_DEF.map(function(q){ return {id:q.id,nom:q.nom,exam:q.exam,sem:q.sem}; }); dessiner(); };
     box.addEventListener("click",function(e){ var d=e.target.closest("[data-del]"); if(!d) return; lire(); rows.splice(+d.getAttribute("data-del"),1); dessiner(); });
     fm.onsubmit=function(e){
@@ -5068,7 +5195,7 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
       if(!rows.length){ toast("⚠️ Gardez au moins une période.",true); return; }
       if(rows.some(function(r){ return !r.nom; })){ toast("⚠️ Chaque période doit avoir un nom.",true); return; }
       var vus={}; for(var q=0;q<rows.length;q++){ var k=rows[q].nom.toLowerCase(); if(vus[k]){ toast("⚠️ Deux périodes ont le même nom : "+rows[q].nom,true); return; } vus[k]=1; }
-      LST().periodes=rows;
+      fixerPeriodes(cl,rows);
       try{ audit("Périodes modifiées : Notes et bulletins"); }catch(x){}
       closeModal(); save(); toast("✅ Périodes enregistrées");
     };
@@ -5104,7 +5231,7 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
       if(f.t==="sel"){ var ops=(f.lst?L(f.lst):f.o).slice(); if(v&&ops.indexOf(v)<0) ops.push(v); inp='<select '+n+'>'+ops.map(function(o){return '<option '+(o===v?'selected':'')+'>'+esc(o)+'</option>'}).join("")+'</select>'; }
       else if(f.t==="eleve") inp='<select '+n+'><option value="">— Choisir —</option>'+eleves.map(function(s){return '<option value="'+escAttr(s.id)+'" '+(String(s.id)===String(v)?'selected':'')+'>'+esc(nomEleve(s)+(s.classe?' — '+s.classe:''))+'</option>'}).join("")+'</select>';
       else if(f.t==="area") inp='<textarea '+n+' rows="3">'+esc(v)+'</textarea>';
-      else if(f.t==="clsel"){ var ks=(f.src==="toutes")?toutesClasses():classesEleves(); if(v&&ks.indexOf(v)<0) ks.push(v);
+      else if(f.t==="clsel"){ var ks=(f.src==="choisie")?[v||classeMat()]:((f.src==="toutes")?toutesClasses():classesEleves()); if(v&&ks.indexOf(v)<0) ks.push(v); if(f.src==="choisie") v=ks[0];
         inp='<select '+n+'><option value="">— Choisir —</option>'+ks.map(function(k){return '<option value="'+escAttr(k)+'" '+(k===v?'selected':'')+'>'+esc(labelClasse(k))+'</option>'}).join("")+'</select>'; }
       else if(f.t==="livre") inp='<input '+n+' list="modLivres" value="'+escAttr(v)+'"><datalist id="modLivres">'+M("livres").map(function(b){return '<option value="'+escAttr(b.titre)+'">'}).join("")+'</datalist>';
       else if(f.t==="classe") inp='<input '+n+' list="modClasses" value="'+escAttr(v)+'"><datalist id="modClasses">'+classes.map(function(c){return '<option value="'+escAttr(c)+'">'}).join("")+'</datalist>';
@@ -5114,7 +5241,7 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
     openModal((id?"✏️ Modifier : ":"＋ Ajouter : ")+m.title, html);
     document.getElementById("modCancel").onclick=closeModal;
     if(m.id==="modNotes"){
-      var fm=document.getElementById("modForm"), pers=PER();
+      var fm=document.getElementById("modForm"), pers=PER(Q.mc);
       function premier(q){ return pers.filter(function(x){ return !!x.exam===!!q.exam; })[0]; }
       pers.forEach(function(q){ var el=fm.elements["max"+q.id]; if(el&&premier(q)===q) el.setAttribute("data-prev",el.value); });
       fm.addEventListener("input",function(e){
@@ -5150,13 +5277,16 @@ window.BALEDI_BOOTSTRAP_PROMISE = (async function bootstrap(){
         if(a==="back"){ showPage("classes"); return; }
         if(a==="print"){ imprimer(m); return; }
         if(a==="savenotes"){ enregistrerNotes(m); return; }
+        if(a==="modele"){ appliquerModele(m,false); return; }
+        if(a==="modeletous"){ appliquerModele(m,true); return; }
+        if(a==="copier"){ copierModele(m); return; }
         if(a==="printbulclasse"){ imprimerBulletins(true); return; }
         if(a==="indicatif"){ editerIndicatif(); return; }
         if(a==="listes"){ editerListes(m); return; }
         if(a==="periodes"){ editerPeriodes(m); return; }
         var mm=cible(m); if(a==="add") formulaire(mm); else if(a==="edit") formulaire(mm,id);
         else if(a==="del"){ if(!exiger(mm)) return; var arr=M(mm.key), i=arr.findIndex(function(x){return x.id===id}); if(i<0) return; if(mm.garde){ var gg=mm.garde(arr[i]); if(gg){ toast("⚠️ "+gg,true); return; } } var lib=mm.lib(arr[i]); if(!confirm("Supprimer « "+lib.trim()+" » ?")) return; arr.splice(i,1); try{ audit("Suppression "+mm.title+" : "+lib); }catch(x){} save(); toast("🗑️ Supprimé"); } });
-      s.addEventListener("change",function(e){ var t=e.target; if(t.getAttribute("data-vue")){ Q.vue=t.value; rendre(m); } else if(t.getAttribute("data-cl")){ Q.cl=t.value; body(m); } else if(t.getAttribute("data-vued")){ Q.vueD=t.value; rendre(m); } else if(t.getAttribute("data-vueb")){ Q.vueB=t.value; rendre(m); } else if(t.getAttribute("data-vuen")){ Q.vueN=t.value; Q.dirtyN=false; rendre(m); } else if(t.getAttribute("data-sn")){ changerSaisie(m,t); } else if(t.getAttribute("data-rc")){ Q.rc=t.value; Q.rcol=""; rendre(m); } else if(t.getAttribute("data-rcol")){ Q.rcol=t.value; rendre(m); } else if(t.getAttribute("data-bc")){ Q.bc=t.value; Q.be=""; rendre(m); } else if(t.getAttribute("data-be")){ Q.be=t.value; rendre(m); } else if(t.getAttribute("data-rel")){ Q["rel_"+t.getAttribute("data-rel")]=t.value; rendre(m); } });
+      s.addEventListener("change",function(e){ var t=e.target; if(t.getAttribute("data-mc")){ Q.mc=t.value; rendre(m); } else if(t.getAttribute("data-cp")){ } else if(t.getAttribute("data-vue")){ Q.vue=t.value; rendre(m); } else if(t.getAttribute("data-cl")){ Q.cl=t.value; body(m); } else if(t.getAttribute("data-vued")){ Q.vueD=t.value; rendre(m); } else if(t.getAttribute("data-vueb")){ Q.vueB=t.value; rendre(m); } else if(t.getAttribute("data-vuen")){ Q.vueN=t.value; Q.dirtyN=false; rendre(m); } else if(t.getAttribute("data-sn")){ changerSaisie(m,t); } else if(t.getAttribute("data-rc")){ Q.rc=t.value; Q.rcol=""; rendre(m); } else if(t.getAttribute("data-rcol")){ Q.rcol=t.value; rendre(m); } else if(t.getAttribute("data-bc")){ Q.bc=t.value; Q.be=""; rendre(m); } else if(t.getAttribute("data-be")){ Q.be=t.value; rendre(m); } else if(t.getAttribute("data-rel")){ Q["rel_"+t.getAttribute("data-rel")]=t.value; rendre(m); } });
       s.addEventListener("click",function(e){ var w=e.target.closest("[data-wa]"); if(!w) return; var sid=w.getAttribute("data-wa"), mo=w.getAttribute("data-mois"); setTimeout(function(){ marquerRelance(sid,mo); },80); });
       s.addEventListener("input",function(e){ if(e.target.getAttribute("data-q")){ Q[m.id]=e.target.value; body(m); } else if(e.target.getAttribute("data-note")!==null){ Q.dirtyN=true; } });
       sec0.parentNode.appendChild(s);
@@ -5755,6 +5885,7 @@ var cleFiches=function(){ return "BALEDI_FICHES_"+slugEcole(); };
 var faites=function(){ try{ return JSON.parse(localStorage.getItem(cleFiches()))||{}; }catch(e){ return {}; } };
 var garder=function(m){ localStorage.setItem(cleFiches(),JSON.stringify(m)); };
 
+var cacher=function(){ return !!((DB.settings.modules||{}).listes||{}).cacherNotes; };
 /* ce que le parent voit pour un enfant : rien d'autre que ceci */
 function fiche(s){
   var ici=rangMois(today());
@@ -5770,7 +5901,8 @@ function fiche(s){
     var verse=totalVerse(paiementsDe(s.id).filter(function(p){ return p.type===(k===1?TYPE_ETAT_1:TYPE_ETAT_2); }),g.etatCurrency);
     return {t:k,paye:isEtatPaid(s.id,k),reste:money(Math.round(Math.max(0,du-verse)*100)/100)+" "+g.etatCurrency,limite:limites["t"+k]||""}; }).filter(Boolean);
   var tri=function(a,b){ return String(b.date).localeCompare(String(a.date)); };
-  return {nom:nameOf(s),classe:s.section+" "+classeDisplay(s),mois:mois,frais:frais,
+  var cachees=cacher()&&mois.some(function(x){ return x.etat==="Impayé"; });
+  return {nom:nameOf(s),classe:s.section+" "+classeDisplay(s),mois:mois,frais:frais,notesCachees:cachees,releve:cachees?"":window.BALEDI_RELEVE(s),
     paiements:paiementsDe(s.id).slice().sort(tri).map(function(p){ return {date:p.date||"",type:p.type||"",mois:p.month||"",montant:money(p.amount)+" "+(p.currency||"USD"),recu:String(p.receipt||"")}; }),
     absences:DB.studentPresence.filter(function(p){ return String(p.studentId)===String(s.id)&&p.status!=="Présent"; }).sort(tri).map(function(p){ return {date:p.date,statut:p.status}; })};
 }
@@ -5805,11 +5937,13 @@ async function retirer(code){
 function ecran(){
   var l=liste(), m=faites();
   openModal("👪 Codes parents",'<div class="modal-actions" style="justify-content:flex-start;margin:0 0 12px"><button class="btn" id="famNeuf">＋ Nouvelle famille</button></div>'+
+    '<label style="display:flex;gap:10px;align-items:center;margin:0 0 10px;font-size:13px"><input type="checkbox" id="famCacher" style="width:20px;flex:none"'+(cacher()?" checked":"")+'><span>Cacher les notes d’un enfant tant qu’il a un minerval impayé</span></label>'+
     (l.length?l.map(function(f,i){ return '<div style="padding:10px 0;border-bottom:1px solid var(--line)"><b>'+esc(f.parent)+'</b><div style="font:700 18px monospace;margin:4px 0">'+joli(f.code)+'</div>'+
       f.eleves.map(eleve).filter(Boolean).map(function(s){ return '<div class="mini">'+esc(nameOf(s))+" · "+esc(s.section+" "+classeDisplay(s))+'</div>'; }).join("")+
       '<div class="mini" data-fiche="'+f.code+'">'+(m[f.code]?"✔ Visible par le parent":"⏳ Pas encore envoyé")+'</div>'+
       '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">'+[["wa","WhatsApp"],["co","Copier"],["mo","Modifier"],["ch","Nouveau code"],["su","Supprimer"]].map(function(a){ return '<button class="btn light small" data-fam="'+a[0]+'" data-i="'+i+'">'+a[1]+'</button>'; }).join("")+'</div></div>'; }).join(""):'<div class="empty">Aucune famille.</div>'));
   document.getElementById("famNeuf").onclick=function(){ formulaire(); };
+  document.getElementById("famCacher").onchange=function(e){ var s=DB.settings; if(!s.modules) s.modules={}; if(!s.modules.listes) s.modules.listes={}; s.modules.listes.cacherNotes=e.target.checked; audit("Notes des impayés : "+(e.target.checked?"cachées":"visibles")); save(); toast("Réglage enregistré"); };
   document.querySelectorAll("[data-fam]").forEach(function(b){ b.onclick=async function(){
     var f=liste()[+b.dataset.i], a=b.dataset.fam; if(!f) return;
     var texte=(DB.settings.school||"École")+" : suivez votre enfant ici "+lien(f.code)+" (code "+joli(f.code)+"). Gardez ce code pour vous.";
