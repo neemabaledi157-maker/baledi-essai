@@ -1342,7 +1342,7 @@ async function loadAllFromServer(){
   DB.settings.prixEleve={...(DB.settings.prixEleve||{}),...prix}; DB.settings.etatSoldes={...(DB.settings.etatSoldes||{}),...soldes};
   const mods={...(DB.settings.modules||{})}, anciens=[];
   for(const m in MODULES){ const l=Object.values(r[MODULES[m]]||{}).filter(x=>x.m===m).map(x=>x.v);
-    if(l.length||m==="departs"||m==="priseencharge"||m==="arrivees") mods[m]=l; else (mods[m]||[]).forEach((x,i)=>anciens.push(MODULES[m]+"/"+cle(m+"~"+(x.id!==undefined?x.id:i)))); }
+    if(l.length||m==="departs"||m==="priseencharge"||m==="arrivees"||m==="devoirs") mods[m]=l; else (mods[m]||[]).forEach((x,i)=>anciens.push(MODULES[m]+"/"+cle(m+"~"+(x.id!==undefined?x.id:i)))); }
   DB.settings.modules=mods;
   DB.settings.school=DB.settings.school||_cloud.nomEcole;
   DB.settings.caisse=Object.values(r.caisse).map(c=>({...c,caissier:c.nom,statut:{ouverte:"ouverte",cloturee:"clôturée",validee:"validée"}[c.statut],fonds:c.fonds||{},dep:c.dep||{},compte:c.compte||{}}));
@@ -5485,18 +5485,20 @@ window.afficherAideMotDePasse=async function(e){
 (function(){
 var F=["Préfet","Directeur ou directrice","Directeur des études","Directeur de discipline","Secrétaire","Comptable","Enseignant"];
 var MPS=["M","P","S"], T=["M","P","S","X"], C=["X"], NS={M:"Mat.",P:"Prim.",S:"Sec.",X:"École"};
-var MODS=[["eleves","Élèves / inscription",MPS],["paiements","Paiements",MPS],["frais","Frais",MPS],["presences_eleves","Présences élèves",MPS],["departs","Départs (Ajouter = confirmer un abandon)",MPS],["arrivees","Premier mois à payer (Ajouter = choisir)",MPS],["notes","Notes",T],["discipline","Discipline",T],["horaires","Horaires",T],["bibliotheque","Bibliothèque",T],["relances","Relances",T],["depenses","Dépenses",C],["caisse","Caisse",C],["employes","Personnel",C],["presences_personnel","Présences personnel",C],["stock","Stock",C],["taches","Tâches",C],["calendrier","Calendrier",C],["options","Options",C],["corbeille","Corbeille",C],["audit","Journal",C],["parametres","Paramètres",C]];
+var MODS=[["eleves","Élèves / inscription",MPS],["paiements","Paiements",MPS],["frais","Frais",MPS],["presences_eleves","Présences élèves",MPS],["departs","Départs (Ajouter = confirmer un abandon)",MPS],["arrivees","Premier mois à payer (Ajouter = choisir)",MPS],["notes","Notes",T],["devoirs","Devoirs et résumés",MPS],["discipline","Discipline",T],["horaires","Horaires",T],["bibliotheque","Bibliothèque",T],["relances","Relances",T],["depenses","Dépenses",C],["caisse","Caisse",C],["employes","Personnel",C],["presences_personnel","Présences personnel",C],["stock","Stock",C],["taches","Tâches",C],["calendrier","Calendrier",C],["options","Options",C],["corbeille","Corbeille",C],["audit","Journal",C],["parametres","Paramètres",C]];
 var OPS=[["v","Voir"],["c","Ajouter"],["m","Modifier"],["d","Supprimer"],["a","Administrer"]];
-var membres={}, droits={}, edite=null, $u=function(i){return document.getElementById(i);};
+var membres={}, droits={}, classesU={}, edite=null, $u=function(i){return document.getElementById(i);};
 var chemin=function(){ return "ecoles/"+slugEcole()+"/membres"; };
 function grille(){
   var m=MODS.find(function(x){return x[0]===$u("uMod").value;});
-  $u("uGrille").innerHTML='<table style="width:100%;text-align:center"><tr><th></th>'+m[2].map(function(s){return "<th>"+NS[s]+"</th>";}).join("")+"</tr>"+OPS.filter(function(o){return o[0]!=="a"||m[0]==="caisse";}).map(function(o){ return "<tr><th style='text-align:left'>"+o[1]+"</th>"+m[2].map(function(s){ return '<td><input type="checkbox" style="width:22px;height:22px" data-s="'+s+'" data-o="'+o[0]+'"'+((((droits[m[0]]||{})[s])||{})[o[0]]?" checked":"")+"></td>"; }).join("")+"</tr>"; }).join("")+"</table>";
+  if(m[0]==="devoirs") $u("uGrille").innerHTML='<p class="mini">Cochez les classes où cette personne peut écrire. Enseignant du primaire : sa classe. Professeur du secondaire : chacune des classes où il donne cours.</p>'+
+    (window.BALEDI_CLASSES_DEVOIRS?window.BALEDI_CLASSES_DEVOIRS():[]).map(function(c){ return '<label style="display:flex;gap:10px;align-items:center;padding:5px 0"><input type="checkbox" style="width:22px;height:22px;flex:none" data-cl="'+c[0]+'" data-l="'+c[2]+'"'+(classesU[c[0]]?" checked":"")+'>'+esc(c[1])+"</label>"; }).join("");
+  else $u("uGrille").innerHTML='<table style="width:100%;text-align:center"><tr><th></th>'+m[2].map(function(s){return "<th>"+NS[s]+"</th>";}).join("")+"</tr>"+OPS.filter(function(o){return o[0]!=="a"||m[0]==="caisse";}).map(function(o){ return "<tr><th style='text-align:left'>"+o[1]+"</th>"+m[2].map(function(s){ return '<td><input type="checkbox" style="width:22px;height:22px" data-s="'+s+'" data-o="'+o[0]+'"'+((((droits[m[0]]||{})[s])||{})[o[0]]?" checked":"")+"></td>"; }).join("")+"</tr>"; }).join("")+"</table>";
   var r=MODS.filter(function(x){return droits[x[0]];}).map(function(x){ return x[1]+" ("+Object.keys(droits[x[0]]).map(function(s){return NS[s];}).join(", ")+")"; });
   $u("uResume").textContent=r.length?"Droits cochés : "+r.join(" · "):"Aucune case cochée : aucun accès.";
 }
 function formulaire(id){
-  edite=id||null; var x=membres[id]||{}; droits=JSON.parse(JSON.stringify(x.droits||{}));
+  edite=id||null; var x=membres[id]||{}; droits=JSON.parse(JSON.stringify(x.droits||{})); classesU=Object.assign({},x.classesDevoirs||{});
   if(droits.parametres&&droits.parametres.X&&!droits.parametres.X.m) delete droits.parametres; if(droits.audit&&droits.audit.X&&!droits.audit.X.v) delete droits.audit;
   $u("uForm").style.display=""; $u("uNom").value=x.nom||""; $u("uMail").value=x.email||""; $u("uMail").disabled=!!id; $u("uFonc").value=x.fonction||""; $u("uAdm").checked=x.role==="Administrateur"; $u("uDroits").style.display=$u("uAdm").checked?"none":""; grille();
 }
@@ -5522,7 +5524,7 @@ async function action(e){
       /* qui voit les élèves ou les paiements doit aussi voir les départs et les prises en charge */
       MPS.forEach(function(s){ var a=(dr.arrivees||{})[s]; if(a&&a.c) a.m=true; });
       MPS.forEach(function(s){ if(["eleves","paiements","presences_eleves","departs","arrivees"].some(function(c){ return ((dr[c]||{})[s]||{}).v; })) ["departs","priseencharge","arrivees"].forEach(function(c){ (dr[c]=dr[c]||{})[s]=Object.assign({},dr[c][s],{v:true}); }); });
-      var fiche={role:adm?"Administrateur":"Utilisateur",fonction:$u("uFonc").value.trim()||"Utilisateur",actif:edite?!!membres[edite].actif:true,email:email,nom:nom,droits:adm?null:dr};
+      var fiche={role:adm?"Administrateur":"Utilisateur",fonction:$u("uFonc").value.trim()||"Utilisateur",actif:edite?!!membres[edite].actif:true,email:email,nom:nom,droits:adm?null:dr,classesDevoirs:adm?null:classesU};
       b.disabled=true;
       if(edite) await cloud(chemin()+"/"+edite,"PUT",fiche);
       else{
@@ -5544,6 +5546,9 @@ function ouvrir(id){
   $u("uBox").onchange=function(e){
     if(e.target.id==="uMod") return grille();
     if(e.target.id==="uAdm"){ $u("uDroits").style.display=e.target.checked?"none":""; return; }
+    var cl=e.target.getAttribute("data-cl"); if(cl){ if(e.target.checked) classesU[cl]=e.target.getAttribute("data-l"); else delete classesU[cl];
+      delete droits.devoirs; Object.keys(classesU).forEach(function(k){ (droits.devoirs=droits.devoirs||{})[classesU[k]]={v:true,c:true,m:true,d:true}; });
+      var h=$u("uGrille").scrollTop; grille(); $u("uBox").querySelector('[data-cl="'+cl+'"]').focus(); return; }
     var s=e.target.getAttribute("data-s"), o=e.target.getAttribute("data-o"); if(!s) return; var m=$u("uMod").value;
     var x=(droits[m]=droits[m]||{}), y=(x[s]=x[s]||{});
     if(e.target.checked){ y[o]=true; y.v=true; } else{ delete y[o]; if(o==="v") y={}; x[s]=y; }
@@ -5902,7 +5907,7 @@ function fiche(s){
     return {t:k,paye:isEtatPaid(s.id,k),reste:money(Math.round(Math.max(0,du-verse)*100)/100)+" "+g.etatCurrency,limite:limites["t"+k]||""}; }).filter(Boolean);
   var tri=function(a,b){ return String(b.date).localeCompare(String(a.date)); };
   var cachees=cacher()&&mois.some(function(x){ return x.etat==="Impayé"; });
-  return {nom:nameOf(s),classe:s.section+" "+classeDisplay(s),mois:mois,frais:frais,notesCachees:cachees,releve:cachees?"":window.BALEDI_RELEVE(s),
+  return {nom:nameOf(s),classe:s.section+" "+classeDisplay(s),cleDevoirs:window.BALEDI_CLE_DEVOIRS?window.BALEDI_CLE_DEVOIRS(classKey(s.section,s.classe,s.option)):"",mois:mois,frais:frais,notesCachees:cachees,releve:cachees?"":window.BALEDI_RELEVE(s),
     paiements:paiementsDe(s.id).slice().sort(tri).map(function(p){ return {date:p.date||"",type:p.type||"",mois:p.month||"",montant:money(p.amount)+" "+(p.currency||"USD"),recu:String(p.receipt||"")}; }),
     absences:DB.studentPresence.filter(function(p){ return String(p.studentId)===String(s.id)&&p.status!=="Présent"; }).sort(tri).map(function(p){ return {date:p.date,statut:p.status}; })};
 }
@@ -5987,6 +5992,114 @@ var montrer=function(){ var d=admin()?"":"none"; if(bouton.style.display!==d) bo
 montrer(); setInterval(montrer,1000);
 document.addEventListener("click",function(e){ if(!e.target.closest("#navParents")) return; e.stopPropagation(); if(!admin()) return;
   var s=document.querySelector(".sidebar.open"); if(s) s.classList.remove("open"); ecran(); publier(); },true);
+})();
+</script>
+<script>
+/* BALEDI (essai) : devoirs et résumés des leçons */
+(function(){
+MODULES.devoirs="devoirs";
+var M=function(k){ var s=DB.settings; if(!s.modules||typeof s.modules!=="object") s.modules={}; if(!Array.isArray(s.modules[k])) s.modules[k]=[]; return s.modules[k]; };
+var SEC=["M","P","S"];
+var peut=function(s,o){ return estAdmin()||droit("devoirs",s,o); };
+var ecrit=function(s){ return ["c","m","d"].some(function(o){ return peut(s,o); }); };
+var voit=function(){ return SEC.some(function(s){ return ["v","c","m","d"].some(function(o){ return peut(s,o); }); }); };
+var toutes=function(){ var out=[]; Object.keys(CLASSES).forEach(function(sec){ CLASSES[sec].forEach(function(c){
+  if(sec==="Secondaire"&&CLASSES_AVEC_OPTION.includes(c)) (DB.options||[]).forEach(function(o){ out.push(classKey(sec,c,o)); });
+  out.push(classKey(sec,c,"")); }); }); return out; };
+var lettre=function(k){ return LETTRE[String(k).split("|")[0]]; };
+var nomClasse=function(k){ var p=String(k).split("|"); return p[0]+" "+p[1]+(p[2]?" — "+p[2]:""); };
+/* une clé secrète par classe, créée par l'appareil de l'administrateur */
+var clefs=function(){ var s=DB.settings; if(!s.modules||typeof s.modules!=="object") s.modules={}; if(!s.modules.listes||typeof s.modules.listes!=="object"||Array.isArray(s.modules.listes)) s.modules.listes={}; var l=s.modules.listes; if(!Array.isArray(l.clefsDevoirs)) l.clefsDevoirs=[]; return l.clefsDevoirs; };
+var clefDe=function(k){ var x=clefs().find(function(c){ return c[0]===k; }); return x?x[1]:""; };
+window.BALEDI_CLE_DEVOIRS=clefDe;
+/* classes confiées à la personne connectée */
+var cleMembre=function(){ return "BALEDI_CLASSES_"+slugEcole()+"_"+(lireCache()||{}).uid; };
+var miennes=function(){ try{ return JSON.parse(localStorage.getItem(cleMembre()))||{}; }catch(e){ return {}; } };
+async function lireMiennes(){ if(estAdmin()) return; try{ localStorage.setItem(cleMembre(),JSON.stringify(await cloud("ecoles/"+slugEcole()+"/membres/"+(lireCache()||{}).uid+"/classesDevoirs")||{})); }catch(e){} }
+var aMoi=function(c){ return estAdmin()||!!miennes()[c]; };
+var classes=function(){ return estAdmin()?toutes():clefs().filter(function(c){ return miennes()[c[1]]; }).map(function(c){ return c[0]; }); };
+window.BALEDI_CLASSES_DEVOIRS=function(){ preparerClefs(); return toutes().map(function(k){ return [clefDe(k),nomClasse(k),lettre(k)]; }).filter(function(c){ return c[0]; }); };
+var A="ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+function preparerClefs(){
+  if(!estAdmin()||!_charge) return;
+  var manque=toutes().filter(function(k){ return !clefDe(k); }); if(!manque.length) return;
+  manque.forEach(function(k){ clefs().push([k,Array.from(crypto.getRandomValues(new Uint8Array(12))).map(function(x){ return A[x%32]; }).join("")]); });
+  save();
+}
+/* envoi vers la page des parents : l'appareil du professeur le fait lui-même */
+var enCours=null, averti=false;
+function publier(){
+  if(enCours) return enCours.then(publier);
+  var secs=SEC.filter(ecrit); if(!_charge||!secs.length||!clefs().length) return Promise.resolve();
+  enCours=(async function(){
+    await lireMiennes();
+    var base="ecoles/"+slugEcole()+"/devoirs_parents";
+    try{
+      var pub=await cloud(base)||{}, veut={};
+      for(var i=0;i<secs.length;i++){
+        var srv=await cloud("ecoles/"+slugEcole()+"/s/"+secs[i]+"/devoirs")||{};
+        for(var id in srv){ var d=srv[id].v, c=d&&clefDe(d.classe); if(!c||d.cle!==c||!aMoi(c)) continue;
+          veut[c+"/"+d.id]={sec:secs[i],type:d.type,matiere:d.matiere,texte:d.texte,date:d.date,remise:d.remise||""}; }
+      }
+      var pareil=function(a,b){ return !!a&&Object.keys(b).every(function(k){ return a[k]===b[k]; }); };
+      for(var k in veut){ var p=k.split("/"); if(!pareil((pub[p[0]]||{})[p[1]],veut[k])) await cloud(base+"/"+k,"PUT",veut[k]); }
+      for(var c2 in pub) for(var id2 in pub[c2]) if(aMoi(c2)&&secs.indexOf(pub[c2][id2].sec)>=0&&!veut[c2+"/"+id2]) await cloud(base+"/"+c2+"/"+id2,"DELETE");
+    }catch(e){ if(e.code===401&&!averti){ averti=true; toast("Page parents non mise à jour : droits ou règle Firebase à vérifier",true); } }
+  })().then(function(){ enCours=null; });
+  return enCours;
+}
+var envoyer=syncAllToServer, charger=loadAllFromServer;
+syncAllToServer=async function(){ var r=await envoyer.apply(this,arguments); if(r) await publier(); return r; };
+loadAllFromServer=async function(){ var r=await charger.apply(this,arguments); if(r!==false) await lireMiennes();
+  if(r!==false) setTimeout(function(){ preparerClefs(); publier(); },700); return r; };
+
+var filtre="";
+function ecran(){
+  var mesClasses=classes().filter(function(k){ return ["v","c","m","d"].some(function(o){ return peut(lettre(k),o); }); });
+  var l=M("devoirs").filter(function(d){ return mesClasses.indexOf(d.classe)>=0&&(!filtre||d.classe===filtre); }).sort(function(a,b){ return String(b.date).localeCompare(a.date)||b.id-a.id; });
+  var peutAjouter=mesClasses.some(function(k){ return peut(lettre(k),"c"); });
+  openModal("📝 Devoirs et résumés",(peutAjouter?'<div class="modal-actions" style="justify-content:flex-start;margin:0 0 10px"><button class="btn" id="devNeuf">＋ Nouveau</button></div>':'')+
+    '<label class="mini">Classe</label><select id="devFiltre"><option value="">Toutes mes classes</option>'+mesClasses.map(function(k){ return '<option value="'+escAttr(k)+'"'+(k===filtre?" selected":"")+'>'+esc(nomClasse(k))+'</option>'; }).join("")+'</select>'+
+    (l.length?l.map(function(d){ var s=lettre(d.classe); return '<div style="padding:10px 0;border-bottom:1px solid var(--line)"><b>'+esc(d.type)+" · "+esc(d.matiere)+'</b><div class="mini">'+esc(nomClasse(d.classe))+" · "+esc(d.date.split("-").reverse().join("/"))+(d.remise?" · à remettre le "+esc(d.remise.split("-").reverse().join("/")):"")+'</div><div style="white-space:pre-wrap;margin:6px 0">'+esc(d.texte)+'</div>'+
+      (peut(s,"m")?'<button class="btn light small" data-dev="mo" data-id="'+escAttr(d.id)+'">Modifier</button> ':'')+(peut(s,"d")?'<button class="btn light small" data-dev="su" data-id="'+escAttr(d.id)+'">Supprimer</button>':'')+'</div>'; }).join(""):'<div class="empty">Rien pour le moment.</div>'));
+  var n=document.getElementById("devNeuf"); if(n) n.onclick=function(){ formulaire(); };
+  document.getElementById("devFiltre").onchange=function(e){ filtre=e.target.value; ecran(); };
+  document.querySelectorAll("[data-dev]").forEach(function(b){ b.onclick=function(){
+    var d=M("devoirs").find(function(x){ return String(x.id)===b.dataset.id; }); if(!d) return;
+    if(b.dataset.dev==="mo") return formulaire(d);
+    if(confirm("Supprimer ce "+d.type.toLowerCase()+" ?")){ DB.settings.modules.devoirs=M("devoirs").filter(function(x){ return x!==d; }); audit("Devoir supprimé : "+d.matiere+" · "+nomClasse(d.classe)); save(); ecran(); }
+  }; });
+}
+function formulaire(d){
+  var droitIci=d?"m":"c", liste=classes().filter(function(k){ return peut(lettre(k),droitIci)&&(!d||lettre(k)===lettre(d.classe)); });
+  var choix=d?d.classe:(filtre&&liste.indexOf(filtre)>=0?filtre:"");
+  openModal(d?"Modifier":"Nouveau devoir ou résumé",'<form id="devF"><label class="mini">Classe</label><select name="classe" required><option value="">Choisir…</option>'+liste.map(function(k){ return '<option value="'+escAttr(k)+'"'+(k===choix?" selected":"")+'>'+esc(nomClasse(k))+'</option>'; }).join("")+'</select>'+
+    '<label class="mini">Type</label><select name="type"><option>Devoir</option><option'+(d&&d.type==="Résumé"?" selected":"")+'>Résumé</option></select>'+
+    '<label class="mini">Cours</label><input name="matiere" required maxlength="80" list="devCours" value="'+escAttr(d?d.matiere:"")+'"><datalist id="devCours"></datalist>'+
+    '<label class="mini">Texte</label><textarea name="texte" required maxlength="3000" rows="7">'+esc(d?d.texte:"")+'</textarea>'+
+    '<label class="mini" id="devRL">Date de remise (pour un devoir)</label><input name="remise" type="date" value="'+escAttr(d?d.remise:"")+'">'+
+    '<div class="modal-actions"><button type="button" class="btn light" id="devRetour">Retour</button><button class="btn">Enregistrer</button></div></form>');
+  var f=document.getElementById("devF");
+  var cours=function(){ document.getElementById("devCours").innerHTML=[...new Set(M("matieres").filter(function(m){ return m.classe===f.classe.value; }).map(function(m){ return m.matiere; }))].map(function(x){ return '<option value="'+escAttr(x)+'">'; }).join(""); };
+  var remise=function(){ var non=f.type.value!=="Devoir"; f.remise.style.display=document.getElementById("devRL").style.display=non?"none":""; };
+  f.classe.onchange=cours; f.type.onchange=remise; cours(); remise();
+  document.getElementById("devRetour").onclick=ecran;
+  f.onsubmit=function(e){ e.preventDefault();
+    var v={classe:f.classe.value,type:f.type.value,matiere:f.matiere.value.trim(),texte:f.texte.value.trim(),remise:f.type.value==="Devoir"?f.remise.value:""};
+    v.cle=clefDe(v.classe);
+    if(!v.classe||!v.matiere||!v.texte) return toast("Classe, cours et texte sont obligatoires",true);
+    var x=d&&M("devoirs").find(function(y){ return y.id===d.id; });
+    if(x) Object.assign(x,v); else M("devoirs").push(Object.assign({id:uid(),date:today()},v));
+    audit(v.type+" "+(x?"modifié":"ajouté")+" : "+v.matiere+" · "+nomClasse(v.classe)); save(); filtre=v.classe; ecran();
+  };
+}
+var apres=document.getElementById("navParents");
+var bouton=document.createElement("button"); bouton.className="nav-item"; bouton.id="navDevoirs"; bouton.type="button";
+bouton.innerHTML='<span class="nav-icon">📝</span>Devoirs et résumés'; apres.after(bouton);
+var montrer=function(){ var x=voit()?"":"none"; if(bouton.style.display!==x) bouton.style.display=x; };
+montrer(); setInterval(montrer,1000);
+document.addEventListener("click",function(e){ if(!e.target.closest("#navDevoirs")) return; e.stopPropagation(); if(!voit()) return;
+  var s=document.querySelector(".sidebar.open"); if(s) s.classList.remove("open"); preparerClefs(); ecran(); publier(); },true);
 })();
 </script>
 </body>

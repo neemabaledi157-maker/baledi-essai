@@ -62,8 +62,20 @@ function enfant(e){
   ${tab(e.mois).map(m=>ligne(esc(m.m),esc(m.etat)+(m.reste&&m.etat!=="À venir"?" · reste "+esc(m.reste):""),couleur[m.etat]??"gris")).join("")}
   ${tab(e.frais).length?"<h3>FRAIS DE L'ÉTAT</h3>"+tab(e.frais).map(f=>ligne(f.t+(f.t===1?"ère":"ème")+" tranche"+(f.limite&&!f.paye?" (avant le "+esc(date(f.limite))+")":""),f.paye?"Payé":"Reste "+esc(f.reste),f.paye?"ok":"non")).join(""):""}
   <h3>PAIEMENTS</h3>${tab(e.paiements).map(p=>ligne(esc(date(p.date))+" · "+esc(p.mois||p.type),esc(p.montant))).join("")||'<div class="gris">Aucun paiement.</div>'}
+  <h3>DEVOIRS ET RÉSUMÉS</h3><div data-cle="${esc(e.cleDevoirs||"")}" class="gris">Chargement…</div>
   ${notes(e)}
   <h3>ABSENCES ET RETARDS</h3>${tab(e.absences).map(a=>ligne(esc(date(a.date)),esc(a.statut),a.statut==="Absent"?"non":"")).join("")||'<div class="gris">Aucun.</div>'}</section>`;
+}
+async function devoirs(ecole){
+  for(const z of document.querySelectorAll("[data-cle]")){
+    try{
+      let l=[];
+      if(z.dataset.cle){ const r=await fetch(BASE+"/ecoles/"+encodeURIComponent(ecole)+"/devoirs_parents/"+encodeURIComponent(z.dataset.cle)+".json",{cache:"no-store"}); if(!r.ok) throw 0; l=tab(await r.json()); }
+      l.sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+      z.className=l.length?"":"gris";
+      z.innerHTML=l.slice(0,20).map(d=>`<details><summary>${esc(d.type)} · ${esc(d.matiere)} <span class="gris">${esc(date(d.date))}</span></summary>${d.remise?`<div><b>À remettre le ${esc(date(d.remise))}</b></div>`:""}<div style="white-space:pre-wrap;overflow-wrap:anywhere">${esc(d.texte)}</div></details>`).join("")||"Rien pour le moment.";
+    }catch(err){ z.className="gris"; z.textContent="Devoirs indisponibles. Réessayez plus tard."; }
+  }
 }
 async function voir(code){
   const c=String(code).toUpperCase().replace(/[^A-Z0-9]/g,"");
@@ -77,6 +89,7 @@ async function voir(code){
     $("f").style.display="none";
     $("r").innerHTML=`<section><b>${esc(d.nomEcole)}</b><div class="gris">Année ${esc(d.annee)} · mis à jour le ${esc(new Date(d.maj).toLocaleString("fr-FR"))}</div></section>`
       +(tab(d.enfants).map(enfant).join("")||"<section>Aucun enfant.</section>")+'<button class="clair" id="autre">Fermer</button>';
+    devoirs(d.ecole);
     $("autre").onclick=()=>{ history.replaceState(null,"",location.pathname); $("code").value=""; $("r").innerHTML=""; $("f").style.display=""; };
   }catch(e){ $("r").innerHTML="<section>Impossible de charger. Vérifiez internet, puis réessayez.</section>"; }
 }
